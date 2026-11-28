@@ -1,0 +1,1778 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classical Guitar Saddle Analyzer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121417;
+      --panel: #1b1f24;
+      --border: #2c323b;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --a: #3fb950;
+      --b: #58a6ff;
+      --warn: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.45 system-ui, sans-serif;
+    }
+    header, .panel, .readouts, .chart-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 16px;
+    }
+    h1 { margin: 0; font-size: 1.25rem; }
+    h2 { margin: 0 0 10px; font-size: 1rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: .9rem; }
+    .legend[hidden] { display: none; }
+    .legend span { overflow-wrap: anywhere; }
+    .dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
+    .panel { padding: 14px; }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .group { display: flex; flex-direction: column; gap: 7px; }
+    label, .hint { color: var(--muted); font-size: .78rem; }
+    label { text-transform: uppercase; letter-spacing: .04em; }
+    input, select, button {
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #0d1117;
+      color: var(--text);
+      font: inherit;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover:not(:disabled) { border-color: var(--muted); }
+    button:disabled { cursor: not-allowed; opacity: .5; }
+    .button-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .button-row > * { flex: 1 1 120px; }
+    .a-button { color: var(--a); }
+    .b-button { color: var(--b); }
+    .armed { color: var(--warn); border-color: var(--warn); }
+    .readouts { display: flex; flex-wrap: wrap; gap: 18px 26px; padding: 12px 16px; }
+    .metric { display: grid; gap: 2px; min-width: 105px; }
+    .metric span:first-child { color: var(--muted); font-size: .75rem; }
+    .metric span:last-child { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .take-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .take-pill { padding: 5px 8px; font-size: .8rem; }
+    .take-pill[aria-pressed="false"] { opacity: .5; text-decoration: line-through; }
+    .calculator-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .calculator-grid input { width: 100%; }
+    .window-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .window-inputs input { width: 100%; }
+    #windowError { color: var(--warn); font-size: .8rem; }
+    .chart-wrap { position: relative; padding: 8px; }
+    canvas { display: block; width: 100%; height: 420px; }
+    #status { min-height: 1.4em; color: var(--muted); }
+    .error { color: var(--warn) !important; }
+    .spectrum-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+    .spectrum-bar label { display: flex; align-items: center; gap: 6px; }
+    .spectrum-bar button, .spectrum-bar select { padding: 5px 9px; font-size: .85rem; }
+    .spectrum-bar input[type="range"] { width: 90px; padding: 0; }
+    .spectrum-bar .on { color: #2dd4bf; border-color: #2dd4bf; }
+    .spectrum-bar .spacer { flex: 1; }
+    canvas#spectrum { height: 340px; cursor: crosshair; background: #0d1117; border-radius: 6px; }
+    canvas#spectrumTimeline { height: 64px; margin-top: 8px; cursor: ew-resize; background: #0d1117; border-radius: 6px; }
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      canvas { height: 340px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Classical Guitar Saddle & Pitch Envelope Analyzer</h1>
+    <div class="legend" id="comparisonLegend">
+      <span><i class="dot" style="background:var(--a)"></i>Setup A · <span id="sourceA">No takes</span></span>
+      <span><i class="dot" style="background:var(--b)"></i>Setup B · <span id="sourceB">No takes</span></span>
+      <span id="bandLegend">Shaded area: ±1 standard deviation</span>
+      <span id="windowLegend">Vertical shading: integration window</span>
+    </div>
+    <div class="legend" id="liveLegend" hidden><span><i class="dot" style="background:#e3b341"></i>Live microphone · last 3 seconds</span></div>
+  </header>
+
+  <section class="panel controls" aria-label="Analyzer controls">
+    <div class="group">
+      <label for="micSelect">Audio input</label>
+      <select id="micSelect"><option value="">Enable microphone first</option></select>
+      <button id="enableMic">Enable mic / refresh devices</button>
+      <div class="hint">Use headphones or a direct input to avoid speaker feedback.</div>
+    </div>
+    <div class="group">
+      <label for="noteSelect">Reference note</label>
+      <select id="noteSelect">
+        <option value="82.4069">E2 · Open · 82.41 Hz</option>
+        <option value="164.8138">E3 · 12th fret · 164.81 Hz</option>
+        <option value="110">A2 · Open · 110.00 Hz</option>
+        <option value="220">A3 · 12th fret · 220.00 Hz</option>
+        <option value="146.8324">D3 · Open · 146.83 Hz</option>
+        <option value="293.6648">D4 · 12th fret · 293.66 Hz</option>
+        <option value="195.9977">G3 · Open · 196.00 Hz</option>
+        <option value="391.9954">G4 · 12th fret · 392.00 Hz</option>
+        <option value="246.9417">B3 · Open · 246.94 Hz</option>
+        <option value="493.8834">B4 · 12th fret · 493.88 Hz</option>
+        <option value="329.6276" selected>E4 · Open · 329.63 Hz</option>
+        <option value="659.2552">E5 · 12th fret · 659.26 Hz</option>
+        <option value="auto">Auto-detect nearest semitone</option>
+      </select>
+      <label for="a4Ref">A4 calibration (Hz)</label>
+      <input id="a4Ref" type="number" value="440" min="400" max="480" step="0.1">
+      <div class="window-inputs">
+        <div><label for="windowStart">Window start (s)</label><input id="windowStart" type="number" min="0" step="0.1" value="0.5"></div>
+        <div><label for="windowEnd">Window end (s)</label><input id="windowEnd" type="number" min="0" step="0.1" value="1.5"></div>
+      </div>
+      <div id="windowError" role="alert"></div>
+    </div>
+    <div class="group">
+      <label>Live pluck capture</label>
+      <div class="button-row">
+        <button id="armA" class="a-button">Arm Setup A</button>
+        <button id="armB" class="b-button">Arm Setup B</button>
+      </div>
+      <label for="takeCount">Plucks to average per setup</label>
+      <select id="takeCount">
+        <option value="3">3 plucks</option>
+        <option value="4">4 plucks</option>
+        <option value="5" selected>5 plucks</option>
+      </select>
+      <label for="captureDuration">Capture duration</label>
+      <select id="captureDuration">
+        <option value="3" selected>3s</option>
+        <option value="5">5s</option>
+        <option value="8">8s</option>
+        <option value="10">10s</option>
+        <option value="15">15s</option>
+        <option value="20">20s</option>
+        <option value="30">30s</option>
+        <option value="60">60s</option>
+        <option value="120">120s</option>
+      </select>
+      <div class="hint">Changing duration clears Setup A and B takes and cancels an active capture. WAV takes end at the next marker or end of file if sooner.</div>
+      <label for="threshold">Pluck trigger threshold</label>
+      <input id="threshold" type="range" min="0.005" max="0.2" step="0.005" value="0.02">
+    </div>
+    <div class="group">
+      <label>WAV take selection</label>
+      <input id="wavInput" type="file" accept=".wav,audio/wav">
+      <select id="wavTake" disabled><option>Choose a WAV file</option></select>
+      <div class="button-row">
+        <button id="wavA" class="a-button" disabled>Analyze take → A</button>
+        <button id="wavB" class="b-button" disabled>Analyze take → B</button>
+      </div>
+      <button id="wavAllA" class="a-button" disabled>Analyze ALL markers → Setup A</button>
+      <button id="wavAllB" class="b-button" disabled>Analyze ALL markers → Setup B</button>
+      <div class="hint">WAV analysis replaces the selected setup's takes. Batch analysis requires cue markers and stops any armed live capture.</div>
+      <button id="exportCsv">Export CSV comparison</button>
+    </div>
+    <div class="group">
+      <label for="graphView">Graph view</label>
+      <select id="graphView">
+        <option value="comparison">A/B comparison</option>
+        <option value="live">Live microphone feed</option>
+      </select>
+      <label for="displayMode">Analysis display</label>
+      <select id="displayMode">
+        <option value="fundamental">Fundamental cents</option>
+        <option value="harmonics">2nd / 3rd harmonic deviation</option>
+        <option value="sustain">Normalized Sustain (dB)</option>
+      </select>
+      <label for="yRange">Vertical scale</label>
+      <select id="yRange">
+        <option value="5">±5 cents</option>
+        <option value="10">±10 cents</option>
+        <option value="25" selected>±25 cents</option>
+      </select>
+      <div class="hint">Live view continuously plots pitch without arming a take. The microphone stays enabled when switching views.</div>
+      <div class="hint">Sustain uses frame RMS normalized to each take's peak, floored at −80 dB; the live graph uses its rolling peak. T20 and decay rate average takes with both first downward crossings after the peak within the selected capture duration. Brightness is the mean frame amplitude ratio (2nd + 3rd) / fundamental in the integration window. These measurements include room noise.</div>
+    </div>
+  </section>
+
+  <section class="readouts" aria-label="Pitch readouts">
+    <div class="metric"><span>LIVE FREQUENCY</span><span id="liveFreq">-- Hz</span></div>
+    <div class="metric"><span>LIVE CENTS OFFSET</span><span id="liveCents">-- ¢</span></div>
+    <div class="metric"><span id="avgLabelA">SETUP A · 0.5–1.5 s MEAN · n = 0/0</span><span id="avgA" style="color:var(--a)">-- ¢</span></div>
+    <div class="metric"><span id="avgLabelB">SETUP B · 0.5–1.5 s MEAN · n = 0/0</span><span id="avgB" style="color:var(--b)">-- ¢</span></div>
+    <div class="metric"><span>DELTA · B − A</span><span id="deltaAB">-- ¢</span></div>
+    <div class="metric"><span>T20 · A / B / B − A</span><span id="t20Summary">-- / -- / -- s</span></div>
+    <div class="metric"><span>DECAY RATE · A / B / B − A</span><span id="decaySummary">-- / -- / -- dB/s</span></div>
+    <div class="metric"><span>BRIGHTNESS · A / B / B − A</span><span id="brightnessSummary">-- / -- / --</span></div>
+    <div class="metric"><span>Δ¢ ATTACK → SETTLED · A / B / B − A</span><span id="attackSummary">-- / -- / -- ¢</span></div>
+    <div class="metric"><span>HARMONIC STRETCH · A 2ND / 3RD</span><span id="stretchA">-- / -- ¢</span></div>
+    <div class="metric"><span>HARMONIC STRETCH · B 2ND / 3RD</span><span id="stretchB">-- / -- ¢</span></div>
+    <div class="metric"><span>HOVER READOUT</span><span id="hoverReadout">Move over graph</span></div>
+  </section>
+  <section class="panel" aria-label="Take selection">
+    <h2>Pluck takes</h2>
+    <div class="hint">Click a take to exclude or include it. Counts show included takes; “--” means no reliable settled pitch. Settled summaries average each included take's window mean equally; attack glide uses 0.05–0.20 s minus the settled mean.</div>
+    <div>Setup A <div id="takeListA" class="take-list"></div></div>
+    <div>Setup B <div id="takeListB" class="take-list"></div></div>
+  </section>
+  <section class="panel" aria-label="12th-fret intonation calculator">
+    <h2>12th-Fret Intonation Stretch Calculator</h2>
+    <div class="button-row">
+      <button id="storeOpen">Store current A/B as Open</button>
+      <button id="storeFret">Store current A/B as 12th Fret</button>
+    </div>
+    <div class="hint">Store measured cents or enter them manually. Use the same string, calibration and integration window for both measurements.</div>
+    <div class="calculator-grid">
+      <div class="group"><label for="aOpen">A Open (¢)</label><input id="aOpen" type="number" step="any"></div>
+      <div class="group"><label for="aFret">A 12th (¢)</label><input id="aFret" type="number" step="any"></div>
+      <div class="group"><label for="bOpen">B Open (¢)</label><input id="bOpen" type="number" step="any"></div>
+      <div class="group"><label for="bFret">B 12th (¢)</label><input id="bFret" type="number" step="any"></div>
+    </div>
+    <div class="readouts">
+      <div class="metric"><span>SETUP A INTONATION ERROR</span><span id="errorA">-- ¢</span></div>
+      <div class="metric"><span>SETUP B INTONATION ERROR</span><span id="errorB">-- ¢</span></div>
+      <div class="metric"><span>NET SADDLE IMPROVEMENT · B − A</span><span id="improvement">-- ¢</span></div>
+    </div>
+  </section>
+  <div id="status" role="status" aria-live="polite"></div>
+  <div class="chart-wrap"><canvas id="plot" aria-label="Pitch envelope chart"></canvas></div>
+
+  <section class="panel" aria-label="Spectrum analyzer">
+    <h2>Spectrum analyzer</h2>
+    <div class="spectrum-bar">
+      <button id="specMic" aria-pressed="false">Live Mic: Off</button>
+      <label>FFT
+        <select id="specFft"><option value="4096">4096</option><option value="8192" selected>8192</option><option value="16384">16384</option></select>
+      </label>
+      <label>Smoothing <input id="specSmooth" type="range" min="0" max="0.9" step="0.01" value="0.6"><span id="specSmoothVal">0.60</span></label>
+      <button id="specPeakOn" class="on" aria-pressed="true">Peak Hold: On</button>
+      <label>Decay
+        <select id="specDecay"><option value="0">Hold</option><option value="2">2 dB/s</option><option value="6" selected>6 dB/s</option><option value="15">15 dB/s</option><option value="30">30 dB/s</option></select>
+      </label>
+      <button id="specReset">Reset Peaks</button>
+      <span class="spacer"></span>
+      <button id="specPlay" disabled>▶ Play take</button>
+    </div>
+    <canvas id="spectrum" aria-label="Frequency spectrum"></canvas>
+    <canvas id="spectrumTimeline" aria-label="Loaded WAV timeline: click or drag to inspect"></canvas>
+    <div class="hint" id="specHint">Dashed lines mark the reference note's f₀ and 2–5×f₀. Load a WAV above, then click or drag the timeline to inspect a Hann-windowed FFT slice, or press Play.</div>
+  </section>
+
+  <script>
+    'use strict';
+    const LIVE_WINDOW_SECONDS = 3;
+    const HOP_SECONDS = 0.02;
+    const takes = { A: [], B: [] };
+    const means = { A: [], B: [] };
+    const takeSource = { A: null, B: null };
+    const livePoints = [];
+    let audioContext = null;
+    let mediaStream = null;
+    let micSource = null;
+    let processor = null;
+    let mutedOutput = null;
+    let armedSlot = null;
+    let activeCapture = null;
+    let loadedWav = null;
+    let chartBounds = null;
+    let liveNow = 0;
+    let wavAnalysisRevision = 0;
+    let wavLoadRevision = 0;
+    let integrationWindow = { start: 0.5, end: 1.5 };
+
+    const $ = id => document.getElementById(id);
+    const captureSeconds = () => Number($('captureDuration').value);
+    const canvas = $('plot');
+    const chart = canvas.getContext('2d');
+
+    function setStatus(message, isError) {
+      $('status').textContent = message;
+      $('status').classList.toggle('error', Boolean(isError));
+    }
+
+    const settingIds = ['captureDuration', 'threshold', 'yRange', 'a4Ref', 'windowStart', 'windowEnd'];
+    const settingsKey = 'guitarAnalyzerV4Settings';
+
+    function saveSettings() {
+      try {
+        const values = {};
+        settingIds.forEach(id => { values[id] = $(id).value; });
+        values.windowStart = String(integrationWindow.start);
+        values.windowEnd = String(integrationWindow.end);
+        localStorage.setItem(settingsKey, JSON.stringify(values));
+      } catch (error) {
+        setStatus(`Settings could not be saved: ${error.message}`, true);
+      }
+    }
+
+    function restoreSettings() {
+      try {
+        const stored = localStorage.getItem(settingsKey);
+        if (!stored) return;
+        const values = JSON.parse(stored);
+        for (const id of settingIds) {
+          if (typeof values[id] !== 'string') continue;
+          const element = $(id);
+          const previous = element.value;
+          element.value = values[id];
+          if (!element.value || !element.checkValidity()) element.value = previous;
+        }
+        const start = Number($('windowStart').value);
+        const end = Number($('windowEnd').value);
+        if (start >= 0 && end > start) integrationWindow = { start, end };
+        else {
+          $('windowStart').value = '0.5';
+          $('windowEnd').value = '1.5';
+          setStatus('Saved integration window was invalid; using 0.5–1.5 seconds.', true);
+        }
+      } catch (error) {
+        setStatus(`Settings could not be restored: ${error.message}`, true);
+      }
+    }
+
+    function getTargetFreq(frequency) {
+      const a4 = Number($('a4Ref').value) || 440;
+      const selected = $('noteSelect').value;
+      if (selected !== 'auto') return Number(selected) * a4 / 440;
+      const midi = Math.round(69 + 12 * Math.log2(frequency / a4));
+      return a4 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function rms(samples) {
+      let total = 0;
+      for (let i = 0; i < samples.length; i++) total += samples[i] * samples[i];
+      return Math.sqrt(total / samples.length);
+    }
+
+    // YIN difference and cumulative-mean normalized difference, with parabolic refinement.
+    function detectPitch(samples, sampleRate) {
+      const half = Math.floor(samples.length / 2);
+      const yin = new Float32Array(half);
+      const fixedNote = $('noteSelect').value !== 'auto';
+      const target = fixedNote ? getTargetFreq(0) : null;
+      const minFrequency = fixedNote ? target * Math.pow(2, -150 / 1200) : 65;
+      const maxFrequency = fixedNote ? target * Math.pow(2, 150 / 1200) : 1000;
+      const minTau = Math.max(2, Math.floor(sampleRate / maxFrequency));
+      const maxTau = Math.min(half - 2, Math.ceil(sampleRate / minFrequency));
+      if (minTau > maxTau) return null;
+      for (let tau = 1; tau <= maxTau + 1; tau++) {
+        let sum = 0;
+        const limit = samples.length - tau;
+        for (let i = 0; i < limit; i++) {
+          const difference = samples[i] - samples[i + tau];
+          sum += difference * difference;
+        }
+        yin[tau] = sum;
+      }
+      yin[0] = 1;
+      let running = 0;
+      for (let tau = 1; tau <= maxTau + 1; tau++) {
+        running += yin[tau];
+        yin[tau] = running ? yin[tau] * tau / running : 1;
+      }
+      let estimate = -1;
+      for (let tau = minTau; tau <= maxTau; tau++) {
+        if (yin[tau] < (fixedNote ? 0.10 : 0.12) &&
+            yin[tau] <= yin[tau - 1] && yin[tau] <= yin[tau + 1]) {
+          estimate = tau;
+          break;
+        }
+      }
+      if (estimate < 0) return null;
+      const left = yin[estimate - 1];
+      const center = yin[estimate];
+      const right = yin[estimate + 1];
+      const denominator = 2 * (2 * center - right - left);
+      const refined = denominator ? estimate + (right - left) / denominator : estimate;
+      const frequency = sampleRate / refined;
+      return Number.isFinite(frequency) && frequency >= minFrequency && frequency <= maxFrequency
+        ? { frequency, confidence: 1 - center } : null;
+    }
+
+    function goertzelMagnitude(samples, sampleRate, frequency) {
+      if (frequency >= sampleRate / 2) return 0;
+      const omega = 2 * Math.PI * frequency / sampleRate;
+      const coefficient = 2 * Math.cos(omega);
+      let previous = 0;
+      let previous2 = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const current = samples[i] + coefficient * previous - previous2;
+        previous2 = previous;
+        previous = current;
+      }
+      return Math.sqrt(Math.max(0, previous * previous + previous2 * previous2 - coefficient * previous * previous2));
+    }
+
+    function partialFrequency(samples, sampleRate, expected) {
+      if (expected >= sampleRate / 2) return null;
+      let bestFrequency = expected;
+      let bestPower = -1;
+      const step = Math.max(0.25, expected * 0.001);
+      for (let offset = -10; offset <= 10; offset++) {
+        const candidate = expected + offset * step;
+        if (candidate <= 0 || candidate >= sampleRate / 2) continue;
+        const magnitude = goertzelMagnitude(samples, sampleRate, candidate);
+        if (magnitude > bestPower) {
+          bestPower = magnitude;
+          bestFrequency = candidate;
+        }
+      }
+      return bestFrequency;
+    }
+
+    function analyzeFrame(samples, sampleRate, amplitude) {
+      if (amplitude <= 0.002) return null;
+      const pitch = detectPitch(samples, sampleRate);
+      if (!pitch || pitch.confidence < 0.85) return null;
+      const target = getTargetFreq(pitch.frequency);
+      const cents = 1200 * Math.log2(pitch.frequency / target);
+      const second = partialFrequency(samples, sampleRate, pitch.frequency * 2);
+      const third = partialFrequency(samples, sampleRate, pitch.frequency * 3);
+      let brightness = null;
+      if (second && third) {
+        const windowed = new Float32Array(samples.length);
+        for (let i = 0; i < samples.length; i++) {
+          windowed[i] = samples[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (samples.length - 1)));
+        }
+        const fundamentalAmplitude = goertzelMagnitude(windowed, sampleRate, pitch.frequency);
+        if (fundamentalAmplitude > 1e-8) {
+          brightness = (goertzelMagnitude(windowed, sampleRate, second) +
+            goertzelMagnitude(windowed, sampleRate, third)) / fundamentalAmplitude;
+        }
+      }
+      return {
+        frequency: pitch.frequency,
+        cents,
+        harmonic2: second ? 1200 * Math.log2(second / (pitch.frequency * 2)) : null,
+        harmonic3: third ? 1200 * Math.log2(third / (pitch.frequency * 3)) : null,
+        brightness,
+        rms: amplitude
+      };
+    }
+
+    function clearArmButtons() {
+      $('armA').classList.remove('armed');
+      $('armB').classList.remove('armed');
+    }
+
+    function stopCapture() {
+      activeCapture = null;
+      armedSlot = null;
+      clearArmButtons();
+      updateSummary();
+      drawChart();
+    }
+
+    function startTake(slot) {
+      activeCapture = { slot, startedAt: performance.now(), points: [] };
+      setStatus(`Recording pluck ${takes[slot].length + 1} of ${$('takeCount').value} for Setup ${slot}…`);
+    }
+
+    function finishTake() {
+      if (!activeCapture) return;
+      const slot = activeCapture.slot;
+      if (activeCapture.points.length) {
+        activeCapture.points.sourceFile = 'Live mic';
+        takes[slot].push(activeCapture.points);
+        takeSource[slot] = 'live';
+        recomputeMean(slot);
+      }
+      activeCapture = null;
+      updateSummary();
+      drawChart();
+      const required = Number($('takeCount').value);
+      if (takes[slot].length >= required) {
+        armedSlot = null;
+        clearArmButtons();
+        setStatus(`Captured ${takes[slot].length} plucks for Setup ${slot}; mean and confidence band updated.`);
+      } else {
+        setStatus(`Captured ${takes[slot].length} of ${required} plucks for Setup ${slot}. Play the next pluck.`);
+      }
+    }
+
+    function processAudioFrame(samples, sampleRate) {
+      const amplitude = rms(samples);
+      const threshold = Number($('threshold').value);
+      if (armedSlot && !activeCapture && amplitude >= threshold) startTake(armedSlot);
+      const elapsed = activeCapture ? (performance.now() - activeCapture.startedAt) / 1000 : 0;
+      if (activeCapture && elapsed >= captureSeconds()) {
+        finishTake();
+      }
+      const liveView = $('graphView').value === 'live';
+      if (!activeCapture && !liveView) return;
+      const result = analyzeFrame(samples, sampleRate, amplitude);
+      const frame = { t: elapsed, rms: amplitude, ...(result || {}) };
+      if (result) {
+        $('liveFreq').textContent = `${result.frequency.toFixed(2)} Hz`;
+        $('liveCents').textContent = `${result.cents >= 0 ? '+' : ''}${result.cents.toFixed(2)} ¢`;
+      } else {
+        $('liveFreq').textContent = '-- Hz';
+        $('liveCents').textContent = '-- ¢';
+      }
+      if (activeCapture) activeCapture.points.push(frame);
+      if (liveView) {
+        liveNow = performance.now() / 1000;
+        livePoints.push({ ...frame, t: liveNow });
+        while (livePoints.length && livePoints[0].t < liveNow - LIVE_WINDOW_SECONDS) livePoints.shift();
+      }
+      drawChart();
+    }
+
+    async function populateMicrophones() {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const select = $('micSelect');
+      const selected = select.value;
+      select.replaceChildren();
+      const inputs = devices.filter(device => device.kind === 'audioinput');
+      inputs.forEach((device, index) => {
+        const option = document.createElement('option');
+        option.value = device.deviceId;
+        option.textContent = device.label || `Microphone ${index + 1}`;
+        select.append(option);
+      });
+      if (selected && inputs.some(device => device.deviceId === selected)) select.value = selected;
+    }
+
+    async function initAudio(deviceId) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Microphone input requires a supported browser and a secure context (HTTPS or localhost).');
+      }
+      if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioContext.state === 'suspended') await audioContext.resume();
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: deviceId ? { exact: deviceId } : undefined,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
+        }
+      });
+      if (processor) {
+        processor.onaudioprocess = null;
+        processor.disconnect();
+      }
+      if (micSource) micSource.disconnect();
+      if (mutedOutput) mutedOutput.disconnect();
+      if (mediaStream) mediaStream.getTracks().forEach(track => track.stop());
+      mediaStream = newStream;
+      livePoints.length = 0;
+      mediaStream.getAudioTracks().forEach(track => {
+        track.addEventListener('ended', () => {
+          if (mediaStream !== newStream) return;
+          mediaStream = null;
+          stopCapture();
+          livePoints.length = 0;
+          $('liveFreq').textContent = '-- Hz';
+          $('liveCents').textContent = '-- ¢';
+          drawChart();
+          setStatus('Microphone disconnected. Enable the microphone to resume.', true);
+        });
+      });
+      await populateMicrophones();
+      micSource = audioContext.createMediaStreamSource(mediaStream);
+      processor = audioContext.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = event => processAudioFrame(event.inputBuffer.getChannelData(0), audioContext.sampleRate);
+      mutedOutput = audioContext.createGain();
+      mutedOutput.gain.value = 0;
+      micSource.connect(processor);
+      processor.connect(mutedOutput);
+      mutedOutput.connect(audioContext.destination);
+      setStatus($('graphView').value === 'live'
+        ? 'Live microphone feed is on. Play a note to see its pitch.'
+        : 'Microphone ready. Arm a setup, then pluck the string.');
+    }
+
+    function interpolate(points, time, field) {
+      if (!points.length || time < points[0].t || time > points[points.length - 1].t) return null;
+      let low = 0;
+      let high = points.length - 1;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (points[middle].t < time) low = middle + 1;
+        else high = middle;
+      }
+      const right = points[low];
+      if (right.t === time || low === 0) return Number.isFinite(right[field]) ? right[field] : null;
+      const left = points[low - 1];
+      if (time - left.t > 0.12 || right.t - time > 0.12) return null;
+      if (!Number.isFinite(left[field]) || !Number.isFinite(right[field])) return null;
+      const ratio = (time - left.t) / (right.t - left.t);
+      return left[field] + ratio * (right[field] - left[field]);
+    }
+
+    function recomputeMean(slot) {
+      const samples = [];
+      takes[slot].forEach(normalizeTake);
+      const included = takes[slot].filter(take => !take.excluded);
+      for (let t = 0; t <= captureSeconds(); t += HOP_SECONDS) {
+        const values = included.map(take => interpolate(take, t, 'cents')).filter(Number.isFinite);
+        const sustain = included.map(take => interpolate(take, t, 'sustain')).filter(Number.isFinite);
+        if (!values.length && !sustain.length) continue;
+        const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+        const variance = values.length > 1
+          ? values.reduce((sum, value) => sum + Math.pow(value - mean, 2), 0) / (values.length - 1)
+          : 0;
+        const harmonics2 = included.map(take => interpolate(take, t, 'harmonic2')).filter(Number.isFinite);
+        const harmonics3 = included.map(take => interpolate(take, t, 'harmonic3')).filter(Number.isFinite);
+        const brightness = included.map(take => interpolate(take, t, 'brightness')).filter(Number.isFinite);
+        samples.push({
+          t,
+          cents: mean,
+          sd: Math.sqrt(variance),
+          sustain: average(sustain),
+          brightness: average(brightness),
+          harmonic2: harmonics2.length ? harmonics2.reduce((a, b) => a + b, 0) / harmonics2.length : null,
+          harmonic3: harmonics3.length ? harmonics3.reduce((a, b) => a + b, 0) / harmonics3.length : null
+        });
+      }
+      means[slot] = samples;
+    }
+
+    function average(values) {
+      return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+    }
+
+    function windowMean(points, field, start = integrationWindow.start, end = integrationWindow.end) {
+      return average(points.filter(point => point.t >= start && point.t <= end && Number.isFinite(point[field])).map(point => point[field]));
+    }
+
+    function settledPitch(slot) {
+      return average(takes[slot].filter(take => !take.excluded).map(take => windowMean(take, 'cents')).filter(Number.isFinite));
+    }
+
+    function formatCents(value) {
+      return value === null ? '--' : `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+    }
+
+    function updateTakeList(slot) {
+      const list = $(`takeList${slot}`);
+      list.replaceChildren();
+      const sources = [...new Set(takes[slot].map(take => take.sourceFile).filter(Boolean))];
+      $(`source${slot}`).textContent = sources.length ? sources.join(' / ') : 'No takes';
+      takes[slot].forEach((take, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `take-pill ${slot === 'A' ? 'a-button' : 'b-button'}`;
+        button.setAttribute('aria-pressed', String(!take.excluded));
+        button.textContent = `T${index + 1} · ${formatCents(windowMean(take, 'cents'))} ¢`;
+        button.title = take.excluded ? 'Excluded; click to include' : 'Included; click to exclude';
+        button.addEventListener('click', () => {
+          take.excluded = !take.excluded;
+          recomputeMean(slot);
+          updateSummary();
+          drawChart();
+          $(`takeList${slot}`).children[index].focus();
+        });
+        list.append(button);
+      });
+    }
+
+    function normalizeTake(points) {
+      const peak = points.reduce((max, point) => Math.max(max, point.rms || 0), 0);
+      points.forEach(point => {
+        point.sustain = peak > 0 ? Math.max(-80, 20 * Math.log10(Math.max(point.rms, peak * 0.0001) / peak)) : null;
+      });
+    }
+
+    function sustainMetrics(points) {
+      if (!points.length) return null;
+      let peakIndex = 0;
+      for (let i = 1; i < points.length; i++) {
+        if (points[i].rms > points[peakIndex].rms) peakIndex = i;
+      }
+      let start = null;
+      for (let i = peakIndex + 1; i < points.length; i++) {
+        const left = points[i - 1];
+        const right = points[i];
+        if (!Number.isFinite(left.sustain) || !Number.isFinite(right.sustain) || right.t - left.t > 0.12) continue;
+        const crossing = level => left.t + (right.t - left.t) * (level - left.sustain) / (right.sustain - left.sustain);
+        if (start === null && left.sustain >= -5 && right.sustain <= -5 && right.sustain < left.sustain) start = crossing(-5);
+        if (start !== null && left.sustain >= -25 && right.sustain <= -25 && right.sustain < left.sustain) {
+          const duration = crossing(-25) - start;
+          if (duration > 0) return { t20: duration, rate: -20 / duration };
+        }
+      }
+      return null;
+    }
+
+    function updateSummary() {
+      const a = settledPitch('A');
+      const b = settledPitch('B');
+      for (const slot of ['A', 'B']) {
+        const count = takes[slot].filter(take => !take.excluded).length;
+        $(`avgLabel${slot}`).textContent = `SETUP ${slot} · ${integrationWindow.start.toFixed(1)}–${integrationWindow.end.toFixed(1)} s MEAN · n = ${count}/${takes[slot].length}`;
+        updateTakeList(slot);
+      }
+      $('avgA').textContent = a === null ? '-- ¢' : `${a >= 0 ? '+' : ''}${a.toFixed(2)} ¢`;
+      $('avgB').textContent = b === null ? '-- ¢' : `${b >= 0 ? '+' : ''}${b.toFixed(2)} ¢`;
+      $('deltaAB').textContent = a === null || b === null ? '-- ¢' : `${b - a >= 0 ? '+' : ''}${(b - a).toFixed(2)} ¢`;
+      const perSetup = slot => {
+        const included = takes[slot].filter(take => !take.excluded);
+        const metrics = included.map(sustainMetrics).filter(Boolean);
+        const meanField = field => average(included.map(take => windowMean(take, field)).filter(Number.isFinite));
+        const attack = included.map(take => {
+          const initial = windowMean(take, 'cents', 0.05, 0.20);
+          const settled = windowMean(take, 'cents');
+          return initial === null || settled === null ? null : initial - settled;
+        }).filter(Number.isFinite);
+        return {
+          t20: average(metrics.map(metric => metric.t20)),
+          rate: average(metrics.map(metric => metric.rate)),
+          brightness: meanField('brightness'),
+          attack: average(attack),
+          harmonic2: meanField('harmonic2'),
+          harmonic3: meanField('harmonic3')
+        };
+      };
+      const setupA = perSetup('A');
+      const setupB = perSetup('B');
+      const formatSummary = (key, unit) => {
+        const left = setupA[key], right = setupB[key];
+        const format = value => value === null ? '--' : value.toFixed(2);
+        const delta = left === null || right === null ? '--' : `${right - left >= 0 ? '+' : ''}${(right - left).toFixed(2)}`;
+        return `${format(left)} / ${format(right)} / ${delta}${unit}`;
+      };
+      $('t20Summary').textContent = formatSummary('t20', ' s');
+      $('decaySummary').textContent = formatSummary('rate', ' dB/s');
+      $('brightnessSummary').textContent = formatSummary('brightness', '');
+      $('attackSummary').textContent = formatSummary('attack', ' ¢');
+      $('stretchA').textContent = `${formatCents(setupA.harmonic2)} / ${formatCents(setupA.harmonic3)} ¢`;
+      $('stretchB').textContent = `${formatCents(setupB.harmonic2)} / ${formatCents(setupB.harmonic3)} ¢`;
+    }
+
+    function drawChart() {
+      const rect = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      const width = Math.max(1, Math.round(rect.width * ratio));
+      const height = Math.max(1, Math.round(rect.height * ratio));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      chart.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const w = rect.width;
+      const h = rect.height;
+      const pad = { left: 58, right: 18, top: 18, bottom: 34 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+      const range = Number($('yRange').value);
+      const liveView = $('graphView').value === 'live';
+      const duration = liveView ? LIVE_WINDOW_SECONDS : captureSeconds();
+      const sustainView = $('displayMode').value === 'sustain';
+      const minY = sustainView ? -80 : -range;
+      const maxY = sustainView ? 0 : range;
+      $('bandLegend').hidden = liveView || $('displayMode').value !== 'fundamental';
+      $('windowLegend').hidden = liveView;
+      $('yRange').disabled = sustainView;
+      chart.clearRect(0, 0, w, h);
+      chart.fillStyle = '#0d1117';
+      chart.fillRect(0, 0, w, h);
+      if (!liveView) {
+        const start = Math.min(duration, integrationWindow.start);
+        const end = Math.min(duration, integrationWindow.end);
+        if (end > start) {
+          chart.fillStyle = 'rgba(227, 179, 65, 0.10)';
+          chart.fillRect(pad.left + start / duration * plotW, pad.top, (end - start) / duration * plotW, plotH);
+        }
+      }
+      chartBounds = { ...pad, plotW, plotH, range, duration, width: w, height: h };
+      chart.font = '12px system-ui, sans-serif';
+      chart.textBaseline = 'middle';
+      const step = sustainView ? 10 : range <= 5 ? 1 : range <= 10 ? 2 : 5;
+      for (let value = minY; value <= maxY; value += step) {
+        const y = pad.top + (maxY - value) * plotH / (maxY - minY);
+        chart.beginPath();
+        chart.strokeStyle = value === 0 ? '#484f58' : '#21262d';
+        chart.lineWidth = value === 0 ? 1.5 : 1;
+        chart.moveTo(pad.left, y);
+        chart.lineTo(w - pad.right, y);
+        chart.stroke();
+        chart.fillStyle = '#8b949e';
+        chart.textAlign = 'right';
+        chart.fillText(`${value > 0 ? '+' : ''}${value}${sustainView ? ' dB' : '¢'}`, pad.left - 8, y);
+      }
+      const timeStep = duration <= 3 ? 0.5 : duration <= 5 ? 1 : duration <= 10 ? 2 : duration <= 30 ? 5 : duration <= 60 ? 10 : 20;
+      for (let time = 0; time <= duration; time += timeStep) {
+        const x = pad.left + time / duration * plotW;
+        chart.beginPath();
+        chart.strokeStyle = '#21262d';
+        chart.moveTo(x, pad.top);
+        chart.lineTo(x, h - pad.bottom);
+        chart.stroke();
+        chart.fillStyle = '#8b949e';
+        chart.textAlign = 'center';
+        chart.fillText(`${(liveView ? time - duration : time).toFixed(1)}s`, x, h - 15);
+      }
+      if ($('displayMode').value === 'harmonics') {
+        chart.fillStyle = '#8b949e';
+        chart.textAlign = 'left';
+        chart.fillText('Harmonic deviation from exact integer multiple · 2nd partial solid, 3rd partial dashed', pad.left, 9);
+      }
+
+      const yFor = value => pad.top + (maxY - Math.max(minY, Math.min(maxY, value))) * plotH / (maxY - minY);
+      if (liveView) {
+        if (sustainView) normalizeTake(livePoints);
+        const drawLiveLine = (field, dashed) => {
+          chart.beginPath();
+          chart.strokeStyle = '#e3b341';
+          chart.lineWidth = 2;
+          chart.setLineDash(dashed ? [5, 4] : []);
+          let started = false;
+          for (const point of livePoints) {
+            const value = point[field];
+            if (!Number.isFinite(value)) { started = false; continue; }
+            const x = pad.left + (point.t - liveNow + duration) / duration * plotW;
+            if (!started) { chart.moveTo(x, yFor(value)); started = true; }
+            else chart.lineTo(x, yFor(value));
+          }
+          chart.stroke();
+          chart.setLineDash([]);
+        };
+        if ($('displayMode').value === 'harmonics') {
+          drawLiveLine('harmonic2', false);
+          drawLiveLine('harmonic3', true);
+        } else if (sustainView) {
+          drawLiveLine('sustain', false);
+        } else {
+          drawLiveLine('cents', false);
+        }
+        return;
+      }
+      ['A', 'B'].forEach(slot => {
+        const color = slot === 'A' ? '#3fb950' : '#58a6ff';
+        const points = means[slot];
+        if (points.length < 1) return;
+        if ($('displayMode').value === 'fundamental') {
+          let segment = [];
+          const fillBand = () => {
+            if (!segment.length) return;
+            chart.beginPath();
+            segment.forEach((point, index) => {
+              const x = pad.left + point.t / duration * plotW;
+              const y = yFor(point.cents - point.sd);
+              if (!index) chart.moveTo(x, y); else chart.lineTo(x, y);
+            });
+            for (let index = segment.length - 1; index >= 0; index--) {
+              const point = segment[index];
+              chart.lineTo(pad.left + point.t / duration * plotW, yFor(point.cents + point.sd));
+            }
+            chart.closePath();
+            chart.globalAlpha = 0.17;
+            chart.fillStyle = color;
+            chart.fill();
+            chart.globalAlpha = 1;
+            segment = [];
+          };
+          for (const point of points) {
+            if (!Number.isFinite(point.cents)) { fillBand(); continue; }
+            if (segment.length && point.t - segment[segment.length - 1].t > 0.12) fillBand();
+            segment.push(point);
+          }
+          fillBand();
+        }
+        const drawLine = (field, dashed) => {
+          chart.beginPath();
+          chart.strokeStyle = color;
+          chart.lineWidth = 2;
+          chart.setLineDash(dashed ? [5, 4] : []);
+          let started = false;
+          let previousTime = null;
+          for (const point of points) {
+            const value = point[field];
+            if (!Number.isFinite(value)) { started = false; continue; }
+            if (previousTime !== null && point.t - previousTime > 0.12) started = false;
+            const x = pad.left + point.t / duration * plotW;
+            const y = yFor(value);
+            if (!started) { chart.moveTo(x, y); started = true; }
+            else chart.lineTo(x, y);
+            previousTime = point.t;
+          }
+          chart.stroke();
+          chart.setLineDash([]);
+        };
+        if ($('displayMode').value === 'harmonics') {
+          drawLine('harmonic2', false);
+          drawLine('harmonic3', true);
+        } else if (sustainView) {
+          drawLine('sustain', false);
+        } else {
+          drawLine('cents', false);
+        }
+      });
+      if (activeCapture && activeCapture.points.length > 1) {
+        if (sustainView) normalizeTake(activeCapture.points);
+        chart.beginPath();
+        chart.strokeStyle = activeCapture.slot === 'A' ? '#3fb950' : '#58a6ff';
+        chart.globalAlpha = 0.55;
+        let started = false;
+        activeCapture.points.forEach(point => {
+          const value = sustainView ? point.sustain : $('displayMode').value === 'fundamental' ? point.cents : point.harmonic2;
+          if (!Number.isFinite(value)) { started = false; return; }
+          const x = pad.left + point.t / duration * plotW;
+          const y = yFor(value);
+          if (!started) { chart.moveTo(x, y); started = true; } else chart.lineTo(x, y);
+        });
+        chart.stroke();
+        chart.globalAlpha = 1;
+      }
+    }
+
+    function updateHover(event) {
+      if (!chartBounds) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const b = chartBounds;
+      if (x < b.left || x > b.left + b.plotW) {
+        $('hoverReadout').textContent = 'Move over graph';
+        drawChart();
+        return;
+      }
+      const time = (x - b.left) / b.plotW * b.duration;
+      const sustainView = $('displayMode').value === 'sustain';
+      const fmt = value => value === null ? '--' : `${value >= 0 ? '+' : ''}${value.toFixed(2)}${sustainView ? ' dB' : '¢'}`;
+      if ($('graphView').value === 'live') {
+        const at = liveNow - b.duration + time;
+        if ($('displayMode').value === 'harmonics') {
+          $('hoverReadout').textContent = `${(time - b.duration).toFixed(3)}s · 2nd ${fmt(interpolate(livePoints, at, 'harmonic2'))} · 3rd ${fmt(interpolate(livePoints, at, 'harmonic3'))}`;
+        } else {
+          $('hoverReadout').textContent = `${(time - b.duration).toFixed(3)}s · Live ${fmt(interpolate(livePoints, at, sustainView ? 'sustain' : 'cents'))}`;
+        }
+      } else {
+        const a = interpolate(means.A, time, sustainView ? 'sustain' : 'cents');
+        const other = interpolate(means.B, time, sustainView ? 'sustain' : 'cents');
+        $('hoverReadout').textContent = `${time.toFixed(3)}s · A ${fmt(a)} · B ${fmt(other)} · Δ ${fmt(a === null || other === null ? null : other - a)}`;
+      }
+      drawChart();
+      const scale = window.devicePixelRatio || 1;
+      const crossX = x;
+      const crossY = event.clientY - rect.top;
+      chart.setTransform(scale, 0, 0, scale, 0, 0);
+      chart.save();
+      chart.strokeStyle = '#e6edf3';
+      chart.globalAlpha = 0.65;
+      chart.setLineDash([3, 4]);
+      chart.beginPath();
+      chart.moveTo(crossX, b.top);
+      chart.lineTo(crossX, b.top + b.plotH);
+      chart.moveTo(b.left, crossY);
+      chart.lineTo(b.left + b.plotW, crossY);
+      chart.stroke();
+      chart.restore();
+    }
+
+    function readMarkers(buffer, sampleRate, totalSamples) {
+      const view = new DataView(buffer);
+      if (view.byteLength < 12 || readFourCC(view, 0) !== 'RIFF' || readFourCC(view, 8) !== 'WAVE') return [];
+      const markers = new Map();
+      const labels = new Map();
+      let sourceRate = null;
+      for (let offset = 12; offset + 8 <= view.byteLength;) {
+        const id = readFourCC(view, offset);
+        const size = view.getUint32(offset + 4, true);
+        const start = offset + 8;
+        const end = Math.min(start + size, view.byteLength);
+        if (id === 'fmt ' && size >= 8 && start + 8 <= end) {
+          sourceRate = view.getUint32(start + 4, true);
+        } else if (id === 'cue ' && size >= 4 && start + 4 <= end) {
+          const count = view.getUint32(start, true);
+          for (let i = 0; i < count; i++) {
+            const entry = start + 4 + i * 24;
+            if (entry + 24 > end) break;
+            const cueId = view.getUint32(entry, true);
+            const sampleOffset = view.getUint32(entry + 20, true);
+            markers.set(cueId, sampleOffset);
+          }
+        } else if (id === 'LIST' && size >= 4 && readFourCC(view, start) === 'adtl') {
+          for (let sub = start + 4; sub + 8 <= end;) {
+            const subId = readFourCC(view, sub);
+            const subSize = view.getUint32(sub + 4, true);
+            const data = sub + 8;
+            if (subId === 'labl' && subSize >= 4 && data + subSize <= end) {
+              const cueId = view.getUint32(data, true);
+              let label = '';
+              for (let i = data + 4; i < data + subSize && view.getUint8(i) !== 0; i++) label += String.fromCharCode(view.getUint8(i));
+              labels.set(cueId, label);
+            }
+            sub = data + subSize + (subSize % 2);
+          }
+        }
+        offset = start + size + (size % 2);
+      }
+      if (markers.size && !sourceRate) throw new Error('WAV markers require a valid source sample rate.');
+      return Array.from(markers, ([id, sample]) => {
+        const decodedSample = Math.round(sample * sampleRate / sourceRate);
+        if (decodedSample >= totalSamples) throw new Error(`Marker ${id} is outside the decoded audio.`);
+        return {
+          id,
+          sample: decodedSample,
+          label: labels.get(id) || `Marker ${id}`,
+          time: sample / sourceRate
+        };
+      }).sort((a, b) => a.sample - b.sample);
+    }
+
+    function readFourCC(view, offset) {
+      if (offset + 4 > view.byteLength) return '';
+      return String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
+    }
+
+    async function decodeWav(file) {
+      const loadRevision = ++wavLoadRevision;
+      wavAnalysisRevision++;
+      loadedWav = null;
+      $('wavTake').disabled = true;
+      for (const id of ['wavA', 'wavB', 'wavAllA', 'wavAllB']) $(id).disabled = true;
+      setStatus(`Loading ${file.name}…`);
+      if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const raw = await file.arrayBuffer();
+      if (loadRevision !== wavLoadRevision) return;
+      const decoded = await audioContext.decodeAudioData(raw.slice(0));
+      if (loadRevision !== wavLoadRevision) return;
+      const markers = readMarkers(raw, decoded.sampleRate, decoded.length);
+      const select = $('wavTake');
+      select.replaceChildren();
+      if (markers.length) {
+        markers.forEach((marker, index) => {
+          const next = markers[index + 1];
+          const end = next ? next.sample : decoded.length;
+          const option = document.createElement('option');
+          option.value = `${marker.sample}:${end}`;
+          option.textContent = `${marker.label} · ${marker.time.toFixed(3)}s`;
+          select.append(option);
+        });
+        setStatus(`Loaded ${file.name}: found ${markers.length} cue marker${markers.length === 1 ? '' : 's'}; select a marked take.`);
+      } else {
+        const option = document.createElement('option');
+        option.value = `0:${decoded.length}`;
+        option.textContent = 'Whole recording (no cue markers found)';
+        select.append(option);
+        setStatus(`Loaded ${file.name}: no cue markers found; whole recording is available as one take.`);
+      }
+      loadedWav = { decoded, sampleRate: decoded.sampleRate, markers, name: file.name };
+      select.disabled = false;
+      $('wavA').disabled = false;
+      $('wavB').disabled = false;
+      $('wavAllA').disabled = markers.length === 0;
+      $('wavAllB').disabled = markers.length === 0;
+    }
+
+    async function analyzeWavWindow(wav, start, end, duration, revision) {
+      const { decoded, sampleRate } = wav;
+      const channelCount = decoded.numberOfChannels;
+      const mono = new Float32Array(end - start);
+      for (let channel = 0; channel < channelCount; channel++) {
+        const data = decoded.getChannelData(channel);
+        for (let i = 0; i < mono.length; i++) mono[i] += data[start + i] / channelCount;
+      }
+      const threshold = Number($('threshold').value);
+      const windowSize = 4096;
+      const hopSize = 1024;
+      let onset = 0;
+      for (let i = 0; i + windowSize <= mono.length; i += hopSize) {
+        if (rms(mono.subarray(i, i + windowSize)) >= threshold) { onset = i; break; }
+      }
+      const points = [];
+      const finish = Math.min(mono.length, onset + duration * sampleRate);
+      for (let i = onset; i + windowSize <= finish; i += hopSize) {
+        const frame = mono.subarray(i, i + windowSize);
+        const amplitude = rms(frame);
+        const result = analyzeFrame(frame, sampleRate, amplitude);
+        points.push({ t: (i - onset) / sampleRate, rms: amplitude, ...(result || {}) });
+        if (i % (hopSize * 40) === 0) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          if (revision !== wavAnalysisRevision) return null;
+        }
+      }
+      return { points, availableSeconds: (mono.length - onset) / sampleRate };
+    }
+
+    async function analyzeWavTake(slot, allMarkers = false) {
+      if (!loadedWav) return;
+      const wav = loadedWav;
+      if (allMarkers && !wav.markers.length) {
+        setStatus('No cue markers found. Analyze the whole recording as a single take instead.', true);
+        return;
+      }
+      const revision = ++wavAnalysisRevision;
+      const duration = captureSeconds();
+      const wasArmed = Boolean(armedSlot);
+      if (wasArmed) stopCapture();
+      const windows = allMarkers
+        ? wav.markers.map((marker, index) => ({
+          start: marker.sample,
+          end: index + 1 < wav.markers.length ? wav.markers[index + 1].sample : wav.decoded.length,
+          label: `${marker.label} (${marker.time.toFixed(3)}s)`
+        }))
+        : [{ start: Number($('wavTake').value.split(':')[0]), end: Number($('wavTake').value.split(':')[1]), label: $('wavTake').selectedOptions[0].textContent }];
+      const analyzed = [];
+      const missingPitch = [];
+      const shortened = [];
+      for (const [index, window] of windows.entries()) {
+        setStatus(`Analyzing ${index + 1} of ${windows.length} for Setup ${slot}${wasArmed ? ' (live capture stopped)' : ''}…`);
+        const result = await analyzeWavWindow(wav, window.start, window.end, duration, revision);
+        if (revision !== wavAnalysisRevision) return;
+        const { points, availableSeconds } = result;
+        if (!points.length || !points.some(point => point.rms > 0)) {
+          setStatus(`No audio frames found for ${window.label}. Setup ${slot} was not changed.`, true);
+          return;
+        }
+        if (availableSeconds < duration) shortened.push(`${window.label}: ${availableSeconds.toFixed(1)}s`);
+        if (!points.some(point => Number.isFinite(point.cents))) missingPitch.push(window.label);
+        points.sourceFile = wav.name;
+        analyzed.push(points);
+      }
+      takes[slot] = analyzed;
+      takeSource[slot] = 'wav';
+      recomputeMean(slot);
+      updateSummary();
+      drawChart();
+      const message = `Analyzed ${analyzed.length} ${analyzed.length === 1 ? 'take' : 'takes'} as Setup ${slot}, replacing its previous takes.${wasArmed ? ' Live capture was stopped.' : ''}${shortened.length ? ` Shortened by next marker or end of file: ${shortened.join(', ')}.` : ''}`;
+      setStatus(missingPitch.length
+        ? `${message} No reliable pitch or brightness for: ${missingPitch.join(', ')}.`
+        : message, missingPitch.length > 0);
+    }
+
+    function exportCsv() {
+      const rows = [['Setup', 'Source', 'Time_s', 'Frequency_Hz', 'Cents_Offset', 'StdDev_Cents', 'Harmonic2_Deviation_Cents', 'Harmonic3_Deviation_Cents', 'RMS', 'Normalized_Sustain_dB', 'Harmonic_Brightness_Ratio', 'Capture_Duration_s', 'Source_File', 'Excluded']];
+      const number = (value, digits) => Number.isFinite(value) ? value.toFixed(digits) : '';
+      ['A', 'B'].forEach(slot => {
+        takes[slot].forEach((take, index) => take.forEach(point => rows.push([
+          slot, `Take ${index + 1}`, point.t.toFixed(4), number(point.frequency, 4),
+          number(point.cents, 4), '', number(point.harmonic2, 4),
+          number(point.harmonic3, 4), number(point.rms, 6), number(point.sustain, 4), number(point.brightness, 4), captureSeconds(), take.sourceFile || '', take.excluded ? 'true' : 'false'
+        ])));
+        means[slot].forEach(point => rows.push([
+          slot, 'Mean', point.t.toFixed(4), '', number(point.cents, 4), Number.isFinite(point.cents) ? number(point.sd, 4) : '',
+          number(point.harmonic2, 4), number(point.harmonic3, 4), '', number(point.sustain, 4), number(point.brightness, 4), captureSeconds(), [...new Set(takes[slot].filter(take => !take.excluded).map(take => take.sourceFile).filter(Boolean))].join(' / '), ''
+        ]));
+      });
+      const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'classical-guitar-saddle-comparison.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function arm(slot) {
+      if (!audioContext || !mediaStream) {
+        setStatus('Enable the microphone before arming a live capture.', true);
+        return;
+      }
+      wavAnalysisRevision++;
+      const target = Number($('takeCount').value);
+      if (takes[slot].length >= target) {
+        takes[slot] = [];
+        means[slot] = [];
+        takeSource[slot] = null;
+        updateSummary();
+        drawChart();
+      }
+      armedSlot = slot;
+      activeCapture = null;
+      clearArmButtons();
+      $(`arm${slot}`).classList.add('armed');
+      setStatus(`Setup ${slot} armed. Play a pluck above the trigger threshold.`);
+    }
+
+    $('enableMic').addEventListener('click', () => initAudio($('micSelect').value || undefined).catch(error => setStatus(error.message, true)));
+    $('micSelect').addEventListener('change', event => initAudio(event.target.value).catch(error => setStatus(error.message, true)));
+    $('armA').addEventListener('click', () => arm('A'));
+    $('armB').addEventListener('click', () => arm('B'));
+    $('wavInput').addEventListener('change', event => {
+      const file = event.target.files && event.target.files[0];
+      if (file) decodeWav(file).catch(error => setStatus(`Could not decode WAV: ${error.message}`, true));
+    });
+    $('wavA').addEventListener('click', () => analyzeWavTake('A').catch(error => setStatus(`WAV analysis failed: ${error.message}`, true)));
+    $('wavB').addEventListener('click', () => analyzeWavTake('B').catch(error => setStatus(`WAV analysis failed: ${error.message}`, true)));
+    $('wavAllA').addEventListener('click', () => analyzeWavTake('A', true).catch(error => setStatus(`WAV analysis failed: ${error.message}`, true)));
+    $('wavAllB').addEventListener('click', () => analyzeWavTake('B', true).catch(error => setStatus(`WAV analysis failed: ${error.message}`, true)));
+    $('exportCsv').addEventListener('click', exportCsv);
+    $('captureDuration').addEventListener('change', () => {
+      wavAnalysisRevision++;
+      takes.A = [];
+      takes.B = [];
+      takeSource.A = null;
+      takeSource.B = null;
+      means.A = [];
+      means.B = [];
+      stopCapture();
+      $('hoverReadout').textContent = 'Move over graph';
+      setStatus(`Capture duration set to ${captureSeconds()} seconds. Setup A and B takes cleared; capture and WAV analysis canceled.`);
+      saveSettings();
+    });
+    $('graphView').addEventListener('change', () => {
+      const liveView = $('graphView').value === 'live';
+      $('liveLegend').hidden = !liveView;
+      livePoints.length = 0;
+      liveNow = 0;
+      $('liveFreq').textContent = '-- Hz';
+      $('liveCents').textContent = '-- ¢';
+      $('hoverReadout').textContent = 'Move over graph';
+      if (liveView) {
+        setStatus(mediaStream
+          ? 'Live microphone feed is on. Play a note to see its pitch.'
+          : 'Enable the microphone to start the live feed.');
+      } else {
+        setStatus(mediaStream
+          ? 'A/B comparison view restored. The microphone remains enabled.'
+          : 'A/B comparison view restored. Enable the microphone to capture a take.');
+      }
+      drawChart();
+    });
+    for (const id of ['noteSelect', 'a4Ref']) {
+      $(id).addEventListener('change', () => {
+        wavAnalysisRevision++;
+        setStatus('Reference changed; any in-progress WAV analysis was canceled.');
+        livePoints.length = 0;
+        $('liveFreq').textContent = '-- Hz';
+        $('liveCents').textContent = '-- ¢';
+        drawChart();
+        if (id === 'a4Ref') {
+          if (!$('a4Ref').value || !$('a4Ref').checkValidity()) {
+            setStatus('A4 calibration must be between 400 and 480 Hz.', true);
+          } else saveSettings();
+        }
+      });
+    }
+    $('displayMode').addEventListener('change', drawChart);
+    $('yRange').addEventListener('change', () => { drawChart(); saveSettings(); });
+    $('threshold').addEventListener('input', () => {
+      wavAnalysisRevision++;
+      setStatus('Trigger threshold changed; any in-progress WAV analysis was canceled.');
+      saveSettings();
+    });
+    $('takeCount').addEventListener('change', () => {
+      ['A', 'B'].forEach(slot => {
+        if (takeSource[slot] === 'live' && takes[slot].length > Number($('takeCount').value)) {
+          takes[slot] = takes[slot].slice(-Number($('takeCount').value));
+          recomputeMean(slot);
+        }
+      });
+      updateSummary();
+      drawChart();
+    });
+    for (const id of ['windowStart', 'windowEnd']) {
+      $(id).addEventListener('input', () => {
+        const start = Number($('windowStart').value);
+        const end = Number($('windowEnd').value);
+        if (!$('windowStart').value || !$('windowEnd').value ||
+            !$('windowStart').checkValidity() || !$('windowEnd').checkValidity() || end <= start) {
+          $('windowError').textContent = 'Enter non-negative values with the end later than the start. The last valid window remains in use.';
+          return;
+        }
+        $('windowError').textContent = '';
+        integrationWindow = { start, end };
+        updateSummary();
+        drawChart();
+        saveSettings();
+      });
+    }
+    function updateCalculator() {
+      const read = id => {
+        const input = $(id);
+        return input.value !== '' && input.checkValidity() ? Number(input.value) : null;
+      };
+      const aOpen = read('aOpen'), aFret = read('aFret');
+      const bOpen = read('bOpen'), bFret = read('bFret');
+      const a = aOpen === null || aFret === null ? null : aFret - aOpen;
+      const b = bOpen === null || bFret === null ? null : bFret - bOpen;
+      $('errorA').textContent = `${formatCents(a)} ¢`;
+      $('errorB').textContent = `${formatCents(b)} ¢`;
+      $('improvement').textContent = `${formatCents(a === null || b === null ? null : b - a)} ¢`;
+    }
+    for (const id of ['aOpen', 'aFret', 'bOpen', 'bFret']) $(id).addEventListener('input', updateCalculator);
+    function storeIntonation(position) {
+      const missing = [];
+      for (const slot of ['A', 'B']) {
+        const value = settledPitch(slot);
+        if (value === null) missing.push(slot);
+        else $(`${slot.toLowerCase()}${position}`).value = String(value);
+      }
+      updateCalculator();
+      if (missing.length) setStatus(`No settled pitch for Setup ${missing.join(' or ')}; its stored value was not changed.`, true);
+      else setStatus(`Stored current A/B settled pitch as ${position === 'Open' ? 'Open' : '12th Fret'}.`);
+    }
+    $('storeOpen').addEventListener('click', () => storeIntonation('Open'));
+    $('storeFret').addEventListener('click', () => storeIntonation('Fret'));
+    canvas.addEventListener('mousemove', updateHover);
+    canvas.addEventListener('mouseleave', () => { $('hoverReadout').textContent = 'Move over graph'; drawChart(); });
+    window.addEventListener('resize', drawChart);
+    restoreSettings();
+    updateSummary();
+    drawChart();
+  </script>
+  <script>
+    'use strict';
+    (() => {
+      const $ = id => document.getElementById(id);
+      const F_MIN = 50, F_MAX = 10000, DB_MIN = -90, DB_MAX = 0, FLOOR = -120;
+      const FREQ_GRID = [60, 80, 100, 150, 200, 300, 400, 500, 800, 1000, 2000, 3000, 5000, 8000, 10000];
+      const PAD = { l: 40, r: 8, t: 8, b: 22 };
+      const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const canvas = $('spectrum'), ctx = canvas.getContext('2d');
+      const tCanvas = $('spectrumTimeline'), tctx = tCanvas.getContext('2d');
+      const logSpan = Math.log(F_MAX / F_MIN);
+
+      const s = {
+        analyser: null, micStream: null, micSource: null,
+        live: false, peakOn: true,
+        wav: null, peaksCache: null, playSource: null, playing: false,
+        playStart: 0, playOffset: 0, scrubbing: false,
+        staticData: null, staticFft: 0,
+        cur: null, peaks: null, lastTime: 0,
+        hover: null, curve: null, geom: null
+      };
+
+      const ac = () => {
+        if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        return audioContext;
+      };
+      const fftSize = () => Number($('specFft').value);
+      const xOf = (f, w) => PAD.l + Math.log(f / F_MIN) / logSpan * w;
+      const fOf = (x, w) => F_MIN * Math.exp((x - PAD.l) / w * logSpan);
+      const yOf = (db, h) => PAD.t + (DB_MAX - Math.min(DB_MAX, Math.max(DB_MIN, db))) / (DB_MAX - DB_MIN) * h;
+
+      function ensureAnalyser() {
+        const context = ac();
+        if (!s.analyser) {
+          s.analyser = context.createAnalyser();
+          s.analyser.minDecibels = FLOOR;
+          s.analyser.maxDecibels = 0;
+        }
+        s.analyser.fftSize = fftSize();
+        s.analyser.smoothingTimeConstant = Number($('specSmooth').value);
+        return s.analyser;
+      }
+
+      function resetBuffers() {
+        const bins = fftSize() / 2;
+        s.cur = new Float32Array(bins).fill(FLOOR);
+        s.peaks = new Float32Array(bins).fill(FLOOR);
+        s.staticData = null;
+        computeStaticSlice();
+      }
+
+      // ---- FFT (radix-2) for the static Hann-windowed slice ----
+      function fft(re, im) {
+        const n = re.length;
+        for (let i = 1, j = 0; i < n; i++) {
+          let bit = n >> 1;
+          for (; j & bit; bit >>= 1) j ^= bit;
+          j ^= bit;
+          if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+        }
+        for (let len = 2; len <= n; len <<= 1) {
+          const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+          for (let i = 0; i < n; i += len) {
+            let cr = 1, ci = 0;
+            for (let k = 0; k < len / 2; k++) {
+              const a = i + k, b = a + len / 2;
+              const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+              re[b] = re[a] - tr; im[b] = im[a] - ti;
+              re[a] += tr; im[a] += ti;
+              const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+            }
+          }
+        }
+      }
+
+      function computeStaticSlice() {
+        if (!s.wav) { s.staticData = null; return; }
+        const n = fftSize();
+        const { decoded } = s.wav;
+        const center = Math.floor(s.playOffset * decoded.sampleRate);
+        const start = center - n / 2;
+        const re = new Float64Array(n), im = new Float64Array(n);
+        const channels = decoded.numberOfChannels;
+        let windowSum = 0;
+        for (let i = 0; i < n; i++) {
+          const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+          windowSum += w;
+          const idx = start + i;
+          if (idx < 0 || idx >= decoded.length) continue;
+          let v = 0;
+          for (let c = 0; c < channels; c++) v += decoded.getChannelData(c)[idx];
+          re[i] = v / channels * w;
+        }
+        fft(re, im);
+        const out = new Float32Array(n / 2);
+        for (let k = 0; k < out.length; k++) {
+          const mag = 2 * Math.hypot(re[k], im[k]) / windowSum;
+          out[k] = Math.max(FLOOR, 20 * Math.log10(mag + 1e-12));
+        }
+        s.staticData = out;
+        s.staticFft = n;
+      }
+
+      // ---- Sources ----
+      async function setMic(on) {
+        if (on) {
+          stopPlayback();
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('Microphone input requires a supported browser and a secure context (HTTPS or localhost).');
+          }
+          const context = ac();
+          if (context.state === 'suspended') await context.resume();
+          const deviceId = $('micSelect').value;
+          s.micStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              deviceId: deviceId ? { exact: deviceId } : undefined,
+              echoCancellation: false, noiseSuppression: false, autoGainControl: false
+            }
+          });
+          s.micSource = context.createMediaStreamSource(s.micStream);
+          s.micSource.connect(ensureAnalyser());
+          s.live = true;
+        } else {
+          if (s.micSource) s.micSource.disconnect();
+          if (s.micStream) s.micStream.getTracks().forEach(t => t.stop());
+          s.micSource = s.micStream = null;
+          s.live = false;
+        }
+        const button = $('specMic');
+        button.textContent = `Live Mic: ${s.live ? 'On' : 'Off'}`;
+        button.classList.toggle('on', s.live);
+        button.setAttribute('aria-pressed', String(s.live));
+      }
+
+      function startPlayback() {
+        if (!s.wav) return;
+        if (s.live) setMic(false);
+        const context = ac();
+        if (context.state === 'suspended') context.resume();
+        stopSource();
+        if (s.playOffset >= s.wav.decoded.duration - 0.01) s.playOffset = 0;
+        const analyser = ensureAnalyser();
+        const source = context.createBufferSource();
+        source.buffer = s.wav.decoded;
+        source.connect(analyser);
+        analyser.connect(context.destination);
+        source.onended = () => {
+          if (s.playSource !== source) return;
+          s.playSource = null;
+          s.playing = false;
+          s.playOffset = s.wav.decoded.duration;
+          analyser.disconnect();
+          computeStaticSlice();
+          syncPlayButton();
+        };
+        source.start(0, s.playOffset);
+        s.playSource = source;
+        s.playStart = context.currentTime - s.playOffset;
+        s.playing = true;
+        syncPlayButton();
+      }
+
+      function stopSource() {
+        const source = s.playSource;
+        s.playSource = null;
+        if (source) {
+          source.onended = null;
+          try { source.stop(); } catch (e) { /* already stopped */ }
+          source.disconnect();
+        }
+        if (s.analyser) { try { s.analyser.disconnect(); } catch (e) { /* not connected */ } }
+      }
+
+      function stopPlayback() {
+        if (s.playing) s.playOffset = Math.min(ac().currentTime - s.playStart, s.wav.decoded.duration);
+        stopSource();
+        s.playing = false;
+        computeStaticSlice();
+        syncPlayButton();
+      }
+
+      function syncPlayButton() {
+        $('specPlay').disabled = !s.wav;
+        $('specPlay').textContent = s.playing ? '⏸ Pause' : '▶ Play take';
+      }
+
+      function seekTo(time) {
+        const duration = s.wav.decoded.duration;
+        s.playOffset = Math.min(duration, Math.max(0, time));
+        if (s.playing) startPlayback();
+        else computeStaticSlice();
+      }
+
+      // ---- Timeline ----
+      function sizeCanvas(c, g) {
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w: c.clientWidth, h: c.clientHeight };
+      }
+
+      function drawTimeline() {
+        const { w, h } = sizeCanvas(tCanvas, tctx);
+        tctx.clearRect(0, 0, w, h);
+        if (!s.wav) {
+          tctx.fillStyle = '#8b949e';
+          tctx.font = '12px system-ui, sans-serif';
+          tctx.fillText('Load a WAV file to inspect its spectrum along the timeline', 10, h / 2 + 4);
+          return;
+        }
+        const { decoded } = s.wav;
+        if (!s.peaksCache || s.peaksCache.w !== w) {
+          const data = decoded.getChannelData(0);
+          const mins = new Float32Array(w), maxs = new Float32Array(w);
+          const step = data.length / w;
+          for (let x = 0; x < w; x++) {
+            let lo = 0, hi = 0;
+            const from = Math.floor(x * step), to = Math.min(data.length, Math.floor((x + 1) * step));
+            const stride = Math.max(1, Math.floor((to - from) / 64));
+            for (let i = from; i < to; i += stride) { if (data[i] < lo) lo = data[i]; if (data[i] > hi) hi = data[i]; }
+            mins[x] = lo; maxs[x] = hi;
+          }
+          s.peaksCache = { w, mins, maxs };
+        }
+        tctx.fillStyle = '#2a8f87';
+        for (let x = 0; x < w; x++) {
+          const y1 = h / 2 - s.peaksCache.maxs[x] * h / 2, y2 = h / 2 - s.peaksCache.mins[x] * h / 2;
+          tctx.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+        }
+        tctx.fillStyle = '#e3b341';
+        for (const marker of s.wav.markers || []) tctx.fillRect(marker.time / decoded.duration * w, 0, 1, h);
+        const pos = s.playing ? Math.min(ac().currentTime - s.playStart, decoded.duration) : s.playOffset;
+        const px = pos / decoded.duration * w;
+        tctx.fillStyle = '#e6edf3';
+        tctx.fillRect(px - 0.5, 0, 1.5, h);
+        tctx.fillStyle = '#8b949e';
+        tctx.font = '11px system-ui, sans-serif';
+        tctx.fillText(`${pos.toFixed(2)} s / ${decoded.duration.toFixed(2)} s`, 6, 12);
+      }
+
+      function timelineTime(event) {
+        const rect = tCanvas.getBoundingClientRect();
+        return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) * s.wav.decoded.duration;
+      }
+      tCanvas.addEventListener('pointerdown', event => {
+        if (!s.wav) return;
+        s.scrubbing = true;
+        tCanvas.setPointerCapture(event.pointerId);
+        seekTo(timelineTime(event));
+      });
+      tCanvas.addEventListener('pointermove', event => { if (s.scrubbing && s.wav) seekTo(timelineTime(event)); });
+      const endScrub = () => { s.scrubbing = false; };
+      tCanvas.addEventListener('pointerup', endScrub);
+      tCanvas.addEventListener('pointercancel', endScrub);
+
+      // ---- Spectrum drawing ----
+      function sampleAt(data, sr, n, f0, f1) {
+        const binHz = sr / n;
+        const lo = f0 / binHz, hi = f1 / binHz;
+        const last = data.length - 1;
+        if (hi - lo > 1) {
+          let m = FLOOR;
+          for (let k = Math.max(0, Math.ceil(lo)); k <= Math.min(last, Math.floor(hi)); k++) if (data[k] > m) m = data[k];
+          return m;
+        }
+        const pos = Math.min(last, Math.max(0, (lo + hi) / 2));
+        const i = Math.floor(pos), t = pos - i;
+        return data[i] * (1 - t) + data[Math.min(last, i + 1)] * t;
+      }
+
+      function buildCurve(data, sr, n, w) {
+        const cols = Math.floor(w);
+        const out = new Float32Array(cols + 1);
+        for (let i = 0; i <= cols; i++) {
+          out[i] = sampleAt(data, sr, n, fOf(PAD.l + i - 0.5, w), fOf(PAD.l + i + 0.5, w));
+        }
+        return out;
+      }
+
+      function nearestNote(f, a4) {
+        const midiExact = 69 + 12 * Math.log2(f / a4);
+        const midi = Math.round(midiExact);
+        const cents = (midiExact - midi) * 100;
+        return `${NOTES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1} ${cents >= 0 ? '+' : '−'}${Math.abs(cents).toFixed(1)}¢`;
+      }
+
+      function pathCurve(curve, h, w) {
+        ctx.beginPath();
+        for (let i = 0; i < curve.length; i++) {
+          const x = PAD.l + i, y = yOf(curve[i], h);
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+      }
+
+      function drawSpectrum() {
+        const { w: cw, h: ch } = sizeCanvas(canvas, ctx);
+        const w = cw - PAD.l - PAD.r, h = ch - PAD.t - PAD.b;
+        s.geom = { w, h };
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.font = '11px system-ui, sans-serif';
+        ctx.lineWidth = 1;
+
+        for (let db = DB_MIN; db <= DB_MAX; db += 15) {
+          const y = Math.round(yOf(db, h)) + 0.5;
+          ctx.strokeStyle = '#232a33';
+          ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(PAD.l + w, y); ctx.stroke();
+          ctx.fillStyle = '#8b949e'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+          ctx.fillText(String(db), PAD.l - 5, Math.min(ch - PAD.b - 5, Math.max(PAD.t + 5, y)));
+        }
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        for (const f of FREQ_GRID) {
+          const x = Math.round(xOf(f, w)) + 0.5;
+          ctx.strokeStyle = '#232a33';
+          ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + h); ctx.stroke();
+          ctx.fillStyle = '#8b949e';
+          ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x, PAD.t + h + 5);
+        }
+
+        const sr = audioContext ? audioContext.sampleRate : 48000;
+        const showStatic = !s.live && !s.playing && s.staticData;
+        const data = showStatic ? s.staticData : s.cur;
+        const n = showStatic ? s.staticFft : fftSize();
+        const curve = buildCurve(data, sr, n, w);
+        s.curve = curve;
+
+        // Target note reference markers
+        const hasSignal = curve.some(v => v > DB_MIN);
+        let f0 = Number($('noteSelect').value) * (Number($('a4Ref').value) || 440) / 440;
+        if ($('noteSelect').value === 'auto') {
+          f0 = 0;
+          let best = DB_MIN;
+          for (let k = Math.ceil(60 / (sr / n)); k < Math.min(data.length, 1200 / (sr / n)); k++) if (data[k] > best) { best = data[k]; f0 = k * sr / n; }
+          if (!hasSignal) f0 = 0;
+        }
+        if (f0 > 0) {
+          ctx.setLineDash([5, 4]);
+          ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          for (let m = 1; m <= 5; m++) {
+            const f = f0 * m;
+            if (f < F_MIN || f > F_MAX) continue;
+            const x = Math.round(xOf(f, w)) + 0.5;
+            ctx.strokeStyle = m === 1 ? 'rgba(248,81,73,.9)' : 'rgba(248,81,73,.5)';
+            ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + h); ctx.stroke();
+            ctx.fillStyle = 'rgba(248,81,73,.95)';
+            ctx.fillText(m === 1 ? 'f₀' : `${m}f₀`, x + 3, PAD.t + 2);
+          }
+          ctx.setLineDash([]);
+        }
+
+        // Filled spectrum
+        ctx.save();
+        ctx.beginPath(); ctx.rect(PAD.l, PAD.t, w, h); ctx.clip();
+        pathCurve(curve, h, w);
+        const grad = ctx.createLinearGradient(0, PAD.t, 0, PAD.t + h);
+        grad.addColorStop(0, 'rgba(45,212,191,.75)');
+        grad.addColorStop(1, 'rgba(14,116,144,.08)');
+        ctx.lineTo(PAD.l + curve.length - 1, PAD.t + h); ctx.lineTo(PAD.l, PAD.t + h); ctx.closePath();
+        ctx.fillStyle = grad; ctx.fill();
+        pathCurve(curve, h, w);
+        ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 1.5; ctx.stroke();
+
+        if (s.peakOn) {
+          const pk = buildCurve(s.peaks, sr, fftSize(), w);
+          pathCurve(pk, h, w);
+          ctx.strokeStyle = 'rgba(245,176,65,.9)'; ctx.lineWidth = 1; ctx.stroke();
+        }
+        ctx.restore();
+
+        // Hover crosshair + HUD
+        if (s.hover) {
+          const i = Math.min(curve.length - 1, Math.max(0, Math.round(s.hover.x - PAD.l)));
+          const x = PAD.l + i, f = fOf(x, w), db = curve[i];
+          ctx.strokeStyle = 'rgba(230,237,243,.45)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x + 0.5, PAD.t); ctx.lineTo(x + 0.5, PAD.t + h); ctx.moveTo(PAD.l, s.hover.y + 0.5); ctx.lineTo(PAD.l + w, s.hover.y + 0.5); ctx.stroke();
+          const ampText = db <= DB_MIN ? '< −90 dB' : `${db.toFixed(1)} dB`;
+          const lines = [`${f.toFixed(1)} Hz`, nearestNote(f, Number($('a4Ref').value) || 440), ampText];
+          ctx.font = '12px system-ui, sans-serif';
+          const bw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 16, bh = 52;
+          const bx = PAD.l + w - bw - 6, by = PAD.t + 6;
+          ctx.fillStyle = 'rgba(13,17,23,.88)'; ctx.strokeStyle = '#2c323b';
+          ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh);
+          ctx.fillStyle = '#e6edf3'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          lines.forEach((t, k) => ctx.fillText(t, bx + 8, by + 10 + k * 16));
+        }
+      }
+
+      function frame(now) {
+        const dt = Math.min(0.25, (now - s.lastTime) / 1000 || 0);
+        s.lastTime = now;
+        if (s.wav !== loadedWav && (loadedWav || s.wav)) loadWav(loadedWav);
+        if (s.analyser && (s.live || s.playing)) {
+          s.analyser.getFloatFrequencyData(s.cur);
+          for (let k = 0; k < s.cur.length; k++) if (!(s.cur[k] > FLOOR)) s.cur[k] = FLOOR;
+        } else if (s.cur) {
+          s.cur.fill(FLOOR);
+        }
+        if (s.peakOn && s.cur) {
+          const source = (s.live || s.playing) ? s.cur : (s.staticData && s.staticFft === s.peaks.length * 2 ? s.staticData : null);
+          if (source) {
+            const decay = Number($('specDecay').value) * dt;
+            for (let k = 0; k < s.peaks.length; k++) s.peaks[k] = Math.max(source[k], s.peaks[k] - decay);
+          }
+        }
+        drawSpectrum();
+        drawTimeline();
+        requestAnimationFrame(frame);
+      }
+
+      function loadWav(wav) {
+        if (s.playing) stopSource();
+        s.playing = false;
+        s.wav = wav || null;
+        s.peaksCache = null;
+        s.playOffset = 0;
+        computeStaticSlice();
+        syncPlayButton();
+      }
+
+      // ---- Controls ----
+      $('specMic').addEventListener('click', () => {
+        setMic(!s.live).catch(error => {
+          const status = $('status');
+          status.textContent = `Spectrum mic failed: ${error.message}`;
+          status.classList.add('error');
+        });
+      });
+      $('specFft').addEventListener('change', () => {
+        if (s.analyser) s.analyser.fftSize = fftSize();
+        resetBuffers();
+      });
+      $('specSmooth').addEventListener('input', () => {
+        const value = Number($('specSmooth').value);
+        $('specSmoothVal').textContent = value.toFixed(2);
+        if (s.analyser) s.analyser.smoothingTimeConstant = value;
+      });
+      $('specPeakOn').addEventListener('click', () => {
+        s.peakOn = !s.peakOn;
+        $('specPeakOn').textContent = `Peak Hold: ${s.peakOn ? 'On' : 'Off'}`;
+        $('specPeakOn').classList.toggle('on', s.peakOn);
+        $('specPeakOn').setAttribute('aria-pressed', String(s.peakOn));
+        if (!s.peakOn) s.peaks.fill(FLOOR);
+      });
+      $('specReset').addEventListener('click', () => s.peaks.fill(FLOOR));
+      $('specPlay').addEventListener('click', () => { if (s.playing) stopPlayback(); else startPlayback(); });
+      canvas.addEventListener('mousemove', event => {
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left, y = event.clientY - rect.top;
+        s.hover = x >= PAD.l && x <= rect.width - PAD.r && y >= PAD.t && y <= rect.height - PAD.b ? { x, y } : null;
+      });
+      canvas.addEventListener('mouseleave', () => { s.hover = null; });
+
+      resetBuffers();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
