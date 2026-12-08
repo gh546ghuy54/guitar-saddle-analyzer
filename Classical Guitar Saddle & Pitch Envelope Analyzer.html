@@ -1,0 +1,3487 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Classical Guitar Saddle Analyzer</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #121417;
+      --panel: #1b1f24;
+      --border: #2c323b;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --a: #3fb950;
+      --b: #58a6ff;
+      --warn: #f85149;
+    }
+    * { box-sizing: border-box; }
+    body {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      gap: 14px;
+      background: var(--bg);
+      color: var(--text);
+      font: 15px/1.45 system-ui, sans-serif;
+    }
+    header, .panel, .readouts, .chart-wrap {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 14px 16px;
+    }
+    h1 { margin: 0; font-size: 1.25rem; }
+    h2 { margin: 0 0 10px; font-size: 1rem; }
+    .legend { display: flex; flex-wrap: wrap; gap: 14px; color: var(--muted); font-size: .9rem; }
+    .legend[hidden] { display: none; }
+    .legend span { overflow-wrap: anywhere; }
+    .dot { display: inline-block; width: 10px; height: 10px; margin-right: 6px; border-radius: 50%; }
+    .panel { padding: 14px; }
+    .controls {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 14px;
+    }
+    .collapsible-panel > summary { cursor: pointer; }
+    .collapsible-panel > summary h2 { display: inline; margin: 0; font-size: 1rem; }
+    .collapsible-panel[open] > summary { margin-bottom: 10px; }
+    .collapsible-panel:not([open]) > :not(summary) { display: none !important; }
+    .group { display: flex; flex-direction: column; gap: 7px; }
+    label, .hint { color: var(--muted); font-size: .78rem; }
+    label { text-transform: uppercase; letter-spacing: .04em; }
+    input, select, button {
+      min-width: 0;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      background: #0d1117;
+      color: var(--text);
+      font: inherit;
+    }
+    button { cursor: pointer; font-weight: 600; }
+    button:hover:not(:disabled) { border-color: var(--muted); }
+    button:disabled { cursor: not-allowed; opacity: .5; }
+    .button-row { display: flex; flex-wrap: wrap; gap: 7px; }
+    .button-row > * { flex: 1 1 120px; }
+    .a-button { color: var(--a); }
+    .b-button { color: var(--b); }
+    .armed { color: var(--warn); border-color: var(--warn); }
+    .readouts { display: block; padding: 12px 16px; }
+    .readout-metrics { display: flex; flex-wrap: wrap; gap: 18px 26px; }
+    .metric { display: grid; gap: 2px; min-width: 105px; }
+    .metric span:first-child { color: var(--muted); font-size: .75rem; }
+    .metric span:last-child { font-size: 1.2rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .take-list { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .take-pill { padding: 5px 8px; font-size: .8rem; }
+    .take-pill[aria-pressed="false"] { opacity: .5; text-decoration: line-through; }
+    .dataset-list { display: grid; gap: 10px; margin-top: 10px; }
+    .dataset-card { padding: 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); }
+    .dataset-card h3 { margin: 0 0 6px; font-size: .95rem; overflow-wrap: anywhere; }
+    .dataset-card summary { cursor: pointer; margin-top: 8px; }
+    .dataset-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin-top: 10px; }
+    .dataset-fields input, .dataset-fields textarea { width: 100%; }
+    textarea { min-height: 65px; padding: 8px 10px; border: 1px solid var(--border); border-radius: 6px; background: #0d1117; color: var(--text); font: inherit; resize: vertical; }
+    .age-badge { display: inline-block; padding: 3px 8px; border: 1px solid var(--border); border-radius: 12px; color: var(--text); font-size: .8rem; }
+    .photo-zone { margin-top: 10px; padding: 10px; border: 1px dashed var(--muted); border-radius: 6px; }
+    .photo-zone input { max-width: 100%; margin-top: 6px; }
+    .photo-gallery { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+    .photo-item { width: 145px; display: grid; gap: 5px; }
+    .photo-item img { width: 100%; height: 100px; object-fit: cover; border-radius: 4px; background: #0d1117; }
+    .photo-item input { width: 100%; font-size: .8rem; }
+    .photo-actions { display: flex; justify-content: space-between; gap: 4px; }
+    .photo-actions button { padding: 4px 8px; font-size: .8rem; }
+    .photo-preview { max-width: 95vw; max-height: 95vh; padding: 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--panel); color: var(--text); }
+    .photo-preview::backdrop { background: rgba(0,0,0,.8); }
+    .photo-preview img { display: block; max-width: 85vw; max-height: 75vh; object-fit: contain; margin: 10px auto; }
+    .calculator-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .calculator-grid input { width: 100%; }
+    .window-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    .window-inputs input { width: 100%; }
+    #windowError { color: var(--warn); font-size: .8rem; }
+    .chart-wrap { position: relative; padding: 8px; }
+    canvas { display: block; width: 100%; height: 420px; }
+    #status { min-height: 1.4em; color: var(--muted); }
+    .error { color: var(--warn) !important; }
+    .spectrum-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin-bottom: 8px; }
+    .spectrum-bar label { display: flex; align-items: center; gap: 6px; }
+    .spectrum-bar button, .spectrum-bar select { padding: 5px 9px; font-size: .85rem; }
+    .spectrum-bar input[type="range"] { width: 90px; padding: 0; }
+    .spectrum-bar .on { color: #2dd4bf; border-color: #2dd4bf; }
+    .spectrum-bar .spacer { flex: 1; }
+    .wave-modal { width: 100vw; height: 100vh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: var(--bg); color: var(--text); }
+    .wave-modal::backdrop { background: rgba(0,0,0,.78); }
+    .wave-shell { height: 100%; min-width: 0; overflow: auto; padding: 14px; display: grid; align-content: start; gap: 12px; }
+    .wave-header, .wave-panel, .wave-top { min-width: 0; max-width: 100%; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 12px; }
+    .wave-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; position: sticky; top: 0; z-index: 3; }
+    .wave-header .wave-actions { flex: 1 1 100%; justify-content: flex-start; }
+    .wave-header h2 { margin: 0; }
+    .wave-top { display: grid; grid-template-columns: repeat(auto-fit,minmax(210px,1fr)); gap: 10px; }
+    .wave-guide { border: 1px solid var(--border); border-radius: 6px; padding: 10px; }
+    .wave-guide summary { cursor: pointer; font-weight: 700; }
+    .wave-steps, .wave-tabs, .wave-slot-pills, .wave-study-checks { display: flex; flex-wrap: wrap; gap: 6px; }
+    .wave-steps button,     .wave-tabs { min-width: 0; overflow-x: auto; flex-wrap: nowrap; }
+    .wave-tabs button, .wave-slot-pills button { padding: 5px 8px; font-size: .82rem; }
+    .wave-tabs button { flex: 0 0 auto; }
+    .wave-tabs button[aria-selected="true"] { border-color: #2dd4bf; color: #5eead4; }
+    .wave-slot-pills button[data-state="done"] { border-color: var(--a); color: var(--a); }
+    .wave-slot-pills button[data-state="progress"] { border-color: #e3b341; color: #e3b341; }
+    .wave-slot-pills button[data-state="empty"] { color: var(--muted); }
+    .wave-meta { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 8px; }
+    .wave-meta label { display: grid; gap: 4px; }
+    .wave-table-wrap { overflow: auto; }
+    .wave-table { border-collapse: collapse; width: 100%; font-size: .78rem; white-space: nowrap; }
+    .wave-table th, .wave-table td { border: 1px solid var(--border); padding: 4px 6px; text-align: right; }
+    .wave-table th:first-child, .wave-table td:first-child { text-align: left; }
+    .wave-table input[type="checkbox"] { min-width: auto; }
+    .wave-table input.wave-metric-edit { width: 8em; min-width: 0; text-align: right; }
+    .wave-summary { color: var(--muted); font-variant-numeric: tabular-nums; }
+    .wave-summary-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(125px,1fr)); gap: 8px; }
+    .wave-summary-card { padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+    .wave-summary-card b { display: block; font-size: 1rem; }
+    .wave-equation { display: block; margin-top: 6px; font: .78rem/1.5 ui-monospace, monospace; overflow-wrap: anywhere; }
+    .wave-canvas { width: 100%; height: 340px; display: block; background: #0d1117; border-radius: 6px; }
+    .wave-tiles { display: grid; grid-template-columns: repeat(auto-fit,minmax(105px,1fr)); gap: 6px; margin-top: 8px; }
+    .wave-tile { text-align: left; padding: 7px; font-size: .78rem; }
+    .wave-tile strong { display: block; }
+    .wave-quality { display: grid; grid-template-columns: 1fr auto; gap: 6px; align-items: center; margin: 4px 0; }
+    .wave-actions { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; }
+    .wave-actions > * { flex: 0 1 auto; }
+    .wave-super-controls[hidden] { display: none; }
+    .wave-super-controls input[type="range"] { width: 100px; vertical-align: middle; }
+    .wave-prompt { color: #5eead4; font-weight: 600; }
+    .wave-weights { display: grid; grid-template-columns: repeat(auto-fit,minmax(140px,1fr)); gap: 8px; }
+    .wave-weights label { display: grid; gap: 2px; text-transform: none; }
+    .active-slot-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--muted); background: var(--panel); font-size: .82rem; }
+    .active-slot-strip select, .active-slot-strip button { padding: 4px 8px; font-size: .82rem; }
+    @media (max-width: 600px) { .wave-shell { padding: 8px; } .wave-canvas { height: 260px; } }
+    canvas#spectrum { height: 340px; cursor: crosshair; background: #0d1117; border-radius: 6px; }
+    canvas#spectrumTimeline { height: 64px; margin-top: 8px; cursor: ew-resize; background: #0d1117; border-radius: 6px; }
+    @media (max-width: 600px) {
+      body { padding: 10px; }
+      canvas { height: 340px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Classical Guitar Saddle & Pitch Envelope Analyzer</h1>
+    <button id="openWaveWorkbook">Ψ Wavefunction Workbook</button>
+    <div class="legend" id="comparisonLegend">
+      <span><i class="dot" style="background:var(--a)"></i>Setup A · <span id="sourceA">No takes</span></span>
+      <span><i class="dot" style="background:var(--b)"></i>Setup B · <span id="sourceB">No takes</span></span>
+      <span id="bandLegend">Shaded area: ±1 standard deviation</span>
+      <span id="windowLegend">Vertical shading: integration window</span>
+    </div>
+    <div class="legend" id="liveLegend" hidden><span><i class="dot" style="background:#e3b341"></i>Live microphone · last 3 seconds</span></div>
+  </header>
+
+  <details class="panel collapsible-panel" aria-label="Analyzer controls" open>
+    <summary><h2>Analyzer controls</h2></summary>
+    <div class="controls">
+    <div class="group">
+      <label for="micSelect">Audio input</label>
+      <select id="micSelect"><option value="">Enable microphone first</option></select>
+      <button id="enableMic">Enable mic / refresh devices</button>
+      <div class="hint">Use headphones or a direct input to avoid speaker feedback.</div>
+    </div>
+    <div class="group">
+      <label for="noteSelect">Reference note</label>
+      <select id="noteSelect">
+        <option value="82.4069">E2 · Open · 82.41 Hz</option>
+        <option value="164.8138">E3 · 12th fret · 164.81 Hz</option>
+        <option value="110">A2 · Open · 110.00 Hz</option>
+        <option value="220">A3 · 12th fret · 220.00 Hz</option>
+        <option value="146.8324">D3 · Open · 146.83 Hz</option>
+        <option value="293.6648">D4 · 12th fret · 293.66 Hz</option>
+        <option value="195.9977">G3 · Open · 196.00 Hz</option>
+        <option value="391.9954">G4 · 12th fret · 392.00 Hz</option>
+        <option value="246.9417">B3 · Open · 246.94 Hz</option>
+        <option value="493.8834">B4 · 12th fret · 493.88 Hz</option>
+        <option value="329.6276" selected>E4 · Open · 329.63 Hz</option>
+        <option value="659.2552">E5 · 12th fret · 659.26 Hz</option>
+        <option value="auto">Auto-detect nearest semitone</option>
+      </select>
+      <label for="a4Ref">A4 calibration (Hz)</label>
+      <input id="a4Ref" type="number" value="440" min="400" max="480" step="0.1">
+      <div class="window-inputs">
+        <div><label for="windowStart">Window start (s)</label><input id="windowStart" type="number" min="0" step="0.1" value="0.5"></div>
+        <div><label for="windowEnd">Window end (s)</label><input id="windowEnd" type="number" min="0" step="0.1" value="1.5"></div>
+      </div>
+      <div id="windowError" role="alert"></div>
+    </div>
+    <div class="group">
+      <label>Live pluck capture</label>
+      <div class="button-row">
+        <button id="armA" class="a-button">Arm Setup A</button>
+        <button id="armB" class="b-button">Arm Setup B</button>
+      </div>
+      <label for="takeCount">Plucks to average per setup</label>
+      <select id="takeCount">
+        <option value="3">3 plucks</option>
+        <option value="4">4 plucks</option>
+        <option value="5" selected>5 plucks</option>
+      </select>
+      <label for="captureDuration">Capture duration</label>
+      <select id="captureDuration">
+        <option value="3" selected>3s</option>
+        <option value="5">5s</option>
+        <option value="8">8s</option>
+        <option value="10">10s</option>
+        <option value="15">15s</option>
+        <option value="20">20s</option>
+        <option value="30">30s</option>
+        <option value="60">60s</option>
+        <option value="120">120s</option>
+      </select>
+      <div class="hint">Changing duration clears Setup A and B takes and cancels an active capture. WAV takes end at the next marker or end of file if sooner.</div>
+      <label for="threshold">Pluck trigger threshold</label>
+      <input id="threshold" type="range" min="0.005" max="0.2" step="0.005" value="0.02">
+    </div>
+    <div class="group">
+      <label>WAV take selection</label>
+      <input id="wavInput" type="file" accept=".wav,audio/wav">
+      <select id="wavTake" disabled><option>Choose a WAV file</option></select>
+      <div class="button-row">
+        <button id="wavA" class="a-button" disabled>Analyze take → A</button>
+        <button id="wavB" class="b-button" disabled>Analyze take → B</button>
+      </div>
+      <button id="wavAllA" class="a-button" disabled>Analyze ALL markers → Setup A</button>
+      <button id="wavAllB" class="b-button" disabled>Analyze ALL markers → Setup B</button>
+      <div class="hint">WAV analysis replaces the selected setup's takes. Batch analysis requires cue markers and stops any armed live capture.</div>
+      <button id="exportCsv">Export CSV comparison</button>
+    </div>
+    <div class="group">
+      <label for="graphView">Graph view</label>
+      <select id="graphView">
+        <option value="comparison">A/B comparison</option>
+        <option value="live">Live microphone feed</option>
+      </select>
+      <label for="displayMode">Analysis display</label>
+      <select id="displayMode">
+        <option value="fundamental">Fundamental cents</option>
+        <option value="harmonics">2nd / 3rd harmonic deviation</option>
+        <option value="sustain">Normalized Sustain (dB)</option>
+      </select>
+      <label for="yRange">Vertical scale</label>
+      <select id="yRange">
+        <option value="5">±5 cents</option>
+        <option value="10">±10 cents</option>
+        <option value="25" selected>±25 cents</option>
+      </select>
+      <div class="hint">Live view continuously plots pitch without arming a take. The microphone stays enabled when switching views.</div>
+      <div class="hint">Sustain uses frame RMS normalized to each take's peak, floored at −80 dB; the live graph uses its rolling peak. T20 and decay rate average takes with both first downward crossings after the peak within the selected capture duration. Brightness is the mean frame amplitude ratio (2nd + 3rd) / fundamental in the integration window. These measurements include room noise.</div>
+    </div>
+    </div>
+  </details>
+  <details class="readouts collapsible-panel" aria-label="Pitch readouts" open>
+    <summary><h2>Pitch readouts</h2></summary>
+    <div class="readout-metrics">
+    <div class="metric"><span>LIVE FREQUENCY</span><span id="liveFreq">-- Hz</span></div>
+    <div class="metric"><span>LIVE CENTS OFFSET</span><span id="liveCents">-- ¢</span></div>
+    <div class="metric"><span id="avgLabelA">SETUP A · 0.5–1.5 s MEAN · n = 0/0</span><span id="avgA" style="color:var(--a)">-- ¢</span></div>
+    <div class="metric"><span id="avgLabelB">SETUP B · 0.5–1.5 s MEAN · n = 0/0</span><span id="avgB" style="color:var(--b)">-- ¢</span></div>
+    <div class="metric"><span>DELTA · B − A</span><span id="deltaAB">-- ¢</span></div>
+    <div class="metric"><span>T20 · A / B / B − A</span><span id="t20Summary">-- / -- / -- s</span></div>
+    <div class="metric"><span>DECAY RATE · A / B / B − A</span><span id="decaySummary">-- / -- / -- dB/s</span></div>
+    <div class="metric"><span>BRIGHTNESS · A / B / B − A</span><span id="brightnessSummary">-- / -- / --</span></div>
+    <div class="metric"><span>Δ¢ ATTACK → SETTLED · A / B / B − A</span><span id="attackSummary">-- / -- / -- ¢</span></div>
+    <div class="metric"><span>HARMONIC STRETCH · A 2ND / 3RD</span><span id="stretchA">-- / -- ¢</span></div>
+    <div class="metric"><span>HARMONIC STRETCH · B 2ND / 3RD</span><span id="stretchB">-- / -- ¢</span></div>
+    <div class="metric"><span>HOVER READOUT</span><span id="hoverReadout">Move over graph</span></div>
+    </div>
+  </details>
+  <div class="active-slot-strip" aria-label="Active workbook slot">
+    <span id="activeWorkbookSlot">Active Slot: E6_Open (0/10)</span>
+    <select id="quickWorkbookSlot" aria-label="Quick workbook slot"></select>
+    <button id="saveTakeToSlot">+ Save Take to Slot</button>
+  </div>
+  <details class="panel collapsible-panel" aria-label="Take selection" open>
+    <summary><h2>Pluck takes</h2></summary>
+    <div class="hint">Click a take to exclude or include it. Counts show included takes; “--” means no reliable settled pitch. Settled summaries average each included take's window mean equally; attack glide uses 0.05–0.20 s minus the settled mean.</div>
+    <div>Setup A <div id="takeListA" class="take-list"></div></div>
+    <div>Setup B <div id="takeListB" class="take-list"></div></div>
+  </details>
+  <details class="panel collapsible-panel" aria-label="Saved datasets">
+    <summary><h2>Saved datasets</h2></summary>
+    <div class="hint">Save a snapshot of an analyzed setup to keep its takes, string details and inspection photos. WAV recording dates are unknown unless entered below. Browser storage is limited; export JSON as a backup.</div>
+    <div class="button-row">
+      <button id="saveDatasetA" class="a-button">Save Setup A as dataset</button>
+      <button id="saveDatasetB" class="b-button">Save Setup B as dataset</button>
+      <button id="exportDatasets">Export datasets JSON</button>
+      <label for="importDatasets">Import datasets JSON <input id="importDatasets" type="file" accept=".json,application/json"></label>
+    </div>
+    <div id="datasetStorageStatus" class="hint" role="status" aria-live="polite"></div>
+    <div id="datasetList" class="dataset-list"></div>
+  </details>
+  <dialog id="photoPreview" class="photo-preview" aria-label="Photo preview">
+    <button id="closePhotoPreview" type="button">Close</button>
+    <img id="previewImage" alt="">
+    <div id="previewCaption"></div>
+  </dialog>
+  <details class="panel collapsible-panel" aria-label="12th-fret intonation calculator">
+    <summary><h2>12th-Fret Intonation Stretch Calculator</h2></summary>
+    <div class="button-row">
+      <button id="storeOpen">Store current A/B as Open</button>
+      <button id="storeFret">Store current A/B as 12th Fret</button>
+    </div>
+    <div class="hint">Store measured cents or enter them manually. Use the same string, calibration and integration window for both measurements.</div>
+    <div class="calculator-grid">
+      <div class="group"><label for="aOpen">A Open (¢)</label><input id="aOpen" type="number" step="any"></div>
+      <div class="group"><label for="aFret">A 12th (¢)</label><input id="aFret" type="number" step="any"></div>
+      <div class="group"><label for="bOpen">B Open (¢)</label><input id="bOpen" type="number" step="any"></div>
+      <div class="group"><label for="bFret">B 12th (¢)</label><input id="bFret" type="number" step="any"></div>
+    </div>
+    <div class="readouts">
+      <div class="metric"><span>SETUP A INTONATION ERROR</span><span id="errorA">-- ¢</span></div>
+      <div class="metric"><span>SETUP B INTONATION ERROR</span><span id="errorB">-- ¢</span></div>
+      <div class="metric"><span>NET SADDLE IMPROVEMENT · B − A</span><span id="improvement">-- ¢</span></div>
+    </div>
+  </details>
+  <div id="status" role="status" aria-live="polite"></div>
+  <details class="chart-wrap collapsible-panel" aria-label="Pitch envelope chart" open>
+    <summary><h2>Pitch envelope chart</h2></summary>
+    <canvas id="plot" aria-label="Pitch envelope chart"></canvas>
+  </details>
+
+  <details class="panel collapsible-panel" aria-label="Spectrum analyzer">
+    <summary><h2>Spectrum analyzer</h2></summary>
+    <div class="spectrum-bar">
+      <button id="specMic" aria-pressed="false">Live Mic: Off</button>
+      <label>FFT
+        <select id="specFft"><option value="4096">4096</option><option value="8192" selected>8192</option><option value="16384">16384</option></select>
+      </label>
+      <label>Smoothing <input id="specSmooth" type="range" min="0" max="0.9" step="0.01" value="0.6"><span id="specSmoothVal">0.60</span></label>
+      <button id="specPeakOn" class="on" aria-pressed="true">Peak Hold: On</button>
+      <label>Decay
+        <select id="specDecay"><option value="0">Hold</option><option value="2">2 dB/s</option><option value="6" selected>6 dB/s</option><option value="15">15 dB/s</option><option value="30">30 dB/s</option></select>
+      </label>
+      <button id="specReset">Reset Peaks</button>
+      <span class="spacer"></span>
+      <button id="specPlay" disabled>▶ Play take</button>
+    </div>
+    <canvas id="spectrum" aria-label="Frequency spectrum"></canvas>
+    <canvas id="spectrumTimeline" aria-label="Loaded WAV timeline: click or drag to inspect"></canvas>
+    <div class="hint" id="specHint">Dashed lines mark the reference note's f₀ and 2–5×f₀. Load a WAV above, then click or drag the timeline to inspect a Hann-windowed FFT slice, or press Play.</div>
+  </details>
+
+  <dialog id="waveWorkbook" class="wave-modal" aria-label="Psi wavefunction workbook">
+    <div class="wave-shell">
+      <div class="wave-header">
+        <h2>Ψ Wavefunction Workbook</h2>
+        <div class="wave-actions">
+          <button id="saveWaveWorkbook">Save</button>
+          <button id="exportWaveJson">Export JSON</button>
+          <label>Import JSON <input id="importWaveJson" type="file" accept=".json,application/json"></label>
+          <button id="exportWaveXls">Export 13-Tab Excel (.xls)</button>
+          <button id="closeWaveWorkbook">Close</button>
+        </div>
+      </div>
+      <details class="wave-guide" open>
+        <summary>Four-step guided workbook</summary>
+        <div class="wave-steps">
+          <button type="button" data-guide-step="1">Step 1 · Setup Saddle Study</button>
+          <button type="button" data-guide-step="2">Step 2 · Capture 12 Slots</button>
+          <button type="button" data-guide-step="3">Step 3 · Review & Compare Ψ(x)</button>
+          <button type="button" data-guide-step="4">Step 4 · Export 13-Tab Excel</button>
+        </div>
+        <p>1. Enter the saddle and guitar details, then choose a baseline or mark this study as baseline. 2. Capture open and 12th-fret plucks in all 12 slots; close or minimize this window to record. 3. Review quality tiles, exclude outliers, and compare saved saddles. 4. Export the 13-sheet Excel workbook.</p>
+        <div id="waveGuideChecklist" class="wave-slot-pills"></div>
+        <p id="wavePrompt" class="wave-prompt"></p>
+      </details>
+      <section class="wave-top" aria-label="Saddle study controls">
+        <div class="wave-actions">
+          <select id="waveStudySelect" aria-label="Saved saddle study"></select>
+          <button id="newWaveStudy">New study</button>
+          <button id="duplicateWaveStudy">Duplicate</button>
+          <button id="deleteWaveStudy">Delete</button>
+        </div>
+        <div class="wave-meta">
+          <label>Saddle Name<input id="waveSaddleName" type="text"></label>
+          <label>Guitar Model<input id="waveGuitar" type="text"></label>
+          <label>String Brand / Tension<input id="waveStringBrand" type="text"></label>
+          <label>Date<input id="waveDate" type="date"></label>
+          <label>Baseline Saddle<select id="waveBaseline"></select></label>
+          <label><span>Mark this study as baseline</span><input id="waveIsBaseline" type="checkbox"></label>
+          <label>Notes<textarea id="waveNotes"></textarea></label>
+        </div>
+        <label>Target replicates <input id="waveTargetReplicates" type="number" min="1" max="100" step="1" value="10">
+          <span class="wave-actions"><button type="button" data-replicate-preset="3">3 · Quick preset</button><button type="button" data-replicate-preset="10">10 · Full set</button></span>
+        </label>
+      </section>
+      <nav id="waveTabBar" class="wave-tabs" aria-label="Workbook tabs"></nav>
+      <section id="waveSummaryPanel" class="wave-panel">
+        <h3>Summary_Psi · Wavefunction & slot quality</h3>
+        <div id="waveMetricCards" class="wave-summary-grid"></div>
+        <div class="wave-weights">
+          <label>Fundamental drift weight <input data-weight="fundamental" type="range" min="0" max="5" step="0.1" value="1"></label>
+          <label>12th-fret octave weight <input data-weight="octave" type="range" min="0" max="5" step="0.1" value="1"></label>
+          <label>Harmonic deviation weight <input data-weight="harmonics" type="range" min="0" max="5" step="0.1" value="1"></label>
+          <label>Replicate consistency weight <input data-weight="consistency" type="range" min="0" max="5" step="0.1" value="1"></label>
+          <label>τE transfer exponent <input data-weight="tau" type="range" min="0" max="2" step="0.05" value="0.5"></label>
+          <label>hRatio transfer exponent <input data-weight="h" type="range" min="0" max="2" step="0.05" value="0.5"></label>
+          <label>k minimum <input data-weight="kmin" type="number" min="0" max="20" step="0.1" value="2"></label>
+          <label>k maximum <input data-weight="kmax" type="number" min="0" max="30" step="0.1" value="14"></label>
+        </div>
+        <div class="wave-actions">
+          <label>Plot mode <select id="waveMode"><option value="wave">Ψ(x) Wave</option><option value="energy">|Ψ(x)|² Energy Density</option></select></label>
+          <label><input id="waveBorn" type="checkbox"> Born-Normalize (Area = 1)</label>
+          <label>Coordinates <select id="waveCoordinates"><option value="cartesian">1D Cartesian Wave Ψ(x)</option><option value="polar">Polar Rosette r(θ)</option><option value="phase">Phase-Space Orbit (Ψ vs dΨ/dx)</option><option value="superposition">Superposition Wave (Ψ₀ + 1/N Σψᵢ)</option></select></label>
+          <span id="waveSuperControls" class="wave-actions wave-super-controls" hidden>
+            <label>Perturbation Mode <select id="wavePerturbation"><option value="defect">Defect Perturbation (Smooth = Dialed-In)</option><option value="coupling">Acoustic Coupling (Texture = Rich Transfer)</option></select></label>
+            <label>Perturbation Depth α <input id="waveAlpha" type="range" min="0" max="1" step="0.05" value="0.45"> <output id="waveAlphaValue" for="waveAlpha">0.45</output></label>
+            <label><input id="waveGhost" type="checkbox" checked> Show Ψ₀ Ghost Carrier</label>
+          </span>
+          <span>Overlay studies:</span><div id="waveStudyChecks" class="wave-study-checks"></div>
+        </div>
+        <canvas id="waveCanvas" class="wave-canvas" aria-label="Wavefunction overlay plot"></canvas>
+        <div id="waveDiagnostics" class="wave-tiles"></div>
+        <div class="wave-actions">
+          <button id="waveNextSlot">Next Unfinished Slot →</button>
+        </div>
+      </section>
+      <section id="waveSlotPanel" class="wave-panel" hidden>
+        <h3 id="waveSlotHeading"></h3>
+        <div class="wave-actions">
+          <label>Import from session <select id="waveHistorySetup"><option value="A">Setup A</option><option value="B">Setup B</option></select></label>
+          <label>Take(s) <select id="waveHistoryTakes" multiple size="1"></select></label>
+          <button id="waveImportTakes">Assign selected history takes</button>
+        </div>
+        <div class="wave-summary">Check Edit on a replicate to change its values; uncheck it to lock them. Clear a value to mark it unavailable (12th-fret octave error reverts to its automatic calculation).</div>
+        <div class="wave-table-wrap"><table class="wave-table" id="waveReplicateTable"></table></div>
+        <div id="waveReplicateSummary" class="wave-summary"></div>
+        <div class="wave-actions"><button id="waveNextFromTab">Next Unfinished Slot →</button></div>
+      </section>
+    </div>
+  </dialog>
+
+  <script>
+    'use strict';
+    const LIVE_WINDOW_SECONDS = 3;
+    const HOP_SECONDS = 0.02;
+    const takes = { A: [], B: [] };
+    const means = { A: [], B: [] };
+    const takeSource = { A: null, B: null };
+    const recordedAt = { A: null, B: null };
+    let latestAnalyzedTake = null;
+    const livePoints = [];
+    let audioContext = null;
+    let mediaStream = null;
+    let micSource = null;
+    let processor = null;
+    let mutedOutput = null;
+    let armedSlot = null;
+    let activeCapture = null;
+    let loadedWav = null;
+    let chartBounds = null;
+    let liveNow = 0;
+    let wavAnalysisRevision = 0;
+    let wavLoadRevision = 0;
+    let integrationWindow = { start: 0.5, end: 1.5 };
+
+    const $ = id => document.getElementById(id);
+    const captureSeconds = () => Number($('captureDuration').value);
+    const canvas = $('plot');
+    const chart = canvas.getContext('2d');
+
+    function setStatus(message, isError) {
+      $('status').textContent = message;
+      $('status').classList.toggle('error', Boolean(isError));
+    }
+
+    const settingIds = ['captureDuration', 'threshold', 'yRange', 'a4Ref', 'windowStart', 'windowEnd'];
+    const settingsKey = 'guitarAnalyzerV4Settings';
+
+    function saveSettings() {
+      try {
+        const values = {};
+        settingIds.forEach(id => { values[id] = $(id).value; });
+        values.windowStart = String(integrationWindow.start);
+        values.windowEnd = String(integrationWindow.end);
+        localStorage.setItem(settingsKey, JSON.stringify(values));
+      } catch (error) {
+        setStatus(`Settings could not be saved: ${error.message}`, true);
+        if (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED') {
+          alert('Browser storage is full or near capacity. Settings could not be saved.');
+        }
+      }
+    }
+
+    function restoreSettings() {
+      try {
+        const stored = localStorage.getItem(settingsKey);
+        if (!stored) return;
+        const values = JSON.parse(stored);
+        for (const id of settingIds) {
+          if (typeof values[id] !== 'string') continue;
+          const element = $(id);
+          const previous = element.value;
+          element.value = values[id];
+          if (!element.value || !element.checkValidity()) element.value = previous;
+        }
+        const start = Number($('windowStart').value);
+        const end = Number($('windowEnd').value);
+        if (start >= 0 && end > start) integrationWindow = { start, end };
+        else {
+          $('windowStart').value = '0.5';
+          $('windowEnd').value = '1.5';
+          setStatus('Saved integration window was invalid; using 0.5–1.5 seconds.', true);
+        }
+      } catch (error) {
+        setStatus(`Settings could not be restored: ${error.message}`, true);
+      }
+    }
+
+    function getTargetFreq(frequency) {
+      const a4 = Number($('a4Ref').value) || 440;
+      const selected = $('noteSelect').value;
+      if (selected !== 'auto') return Number(selected) * a4 / 440;
+      const midi = Math.round(69 + 12 * Math.log2(frequency / a4));
+      return a4 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    function rms(samples) {
+      let total = 0;
+      for (let i = 0; i < samples.length; i++) total += samples[i] * samples[i];
+      return Math.sqrt(total / samples.length);
+    }
+
+    // YIN difference and cumulative-mean normalized difference, with parabolic refinement.
+    function detectPitch(samples, sampleRate) {
+      const half = Math.floor(samples.length / 2);
+      const yin = new Float32Array(half);
+      const fixedNote = $('noteSelect').value !== 'auto';
+      const target = fixedNote ? getTargetFreq(0) : null;
+      const minFrequency = fixedNote ? target * Math.pow(2, -150 / 1200) : 65;
+      const maxFrequency = fixedNote ? target * Math.pow(2, 150 / 1200) : 1000;
+      const minTau = Math.max(2, Math.floor(sampleRate / maxFrequency));
+      const maxTau = Math.min(half - 2, Math.ceil(sampleRate / minFrequency));
+      if (minTau > maxTau) return null;
+      for (let tau = 1; tau <= maxTau + 1; tau++) {
+        let sum = 0;
+        const limit = samples.length - tau;
+        for (let i = 0; i < limit; i++) {
+          const difference = samples[i] - samples[i + tau];
+          sum += difference * difference;
+        }
+        yin[tau] = sum;
+      }
+      yin[0] = 1;
+      let running = 0;
+      for (let tau = 1; tau <= maxTau + 1; tau++) {
+        running += yin[tau];
+        yin[tau] = running ? yin[tau] * tau / running : 1;
+      }
+      let estimate = -1;
+      for (let tau = minTau; tau <= maxTau; tau++) {
+        if (yin[tau] < (fixedNote ? 0.10 : 0.12) &&
+            yin[tau] <= yin[tau - 1] && yin[tau] <= yin[tau + 1]) {
+          estimate = tau;
+          break;
+        }
+      }
+      if (estimate < 0) return null;
+      const left = yin[estimate - 1];
+      const center = yin[estimate];
+      const right = yin[estimate + 1];
+      const denominator = 2 * (2 * center - right - left);
+      const refined = denominator ? estimate + (right - left) / denominator : estimate;
+      const frequency = sampleRate / refined;
+      return Number.isFinite(frequency) && frequency >= minFrequency && frequency <= maxFrequency
+        ? { frequency, confidence: 1 - center } : null;
+    }
+
+    function goertzelMagnitude(samples, sampleRate, frequency) {
+      if (frequency >= sampleRate / 2) return 0;
+      const omega = 2 * Math.PI * frequency / sampleRate;
+      const coefficient = 2 * Math.cos(omega);
+      let previous = 0;
+      let previous2 = 0;
+      for (let i = 0; i < samples.length; i++) {
+        const current = samples[i] + coefficient * previous - previous2;
+        previous2 = previous;
+        previous = current;
+      }
+      return Math.sqrt(Math.max(0, previous * previous + previous2 * previous2 - coefficient * previous * previous2));
+    }
+
+    function partialFrequency(samples, sampleRate, expected) {
+      if (expected >= sampleRate / 2) return null;
+      let bestFrequency = expected;
+      let bestPower = -1;
+      const step = Math.max(0.25, expected * 0.001);
+      for (let offset = -10; offset <= 10; offset++) {
+        const candidate = expected + offset * step;
+        if (candidate <= 0 || candidate >= sampleRate / 2) continue;
+        const magnitude = goertzelMagnitude(samples, sampleRate, candidate);
+        if (magnitude > bestPower) {
+          bestPower = magnitude;
+          bestFrequency = candidate;
+        }
+      }
+      return bestFrequency;
+    }
+
+    function analyzeFrame(samples, sampleRate, amplitude) {
+      if (amplitude <= 0.002) return null;
+      const pitch = detectPitch(samples, sampleRate);
+      if (!pitch || pitch.confidence < 0.85) return null;
+      const target = getTargetFreq(pitch.frequency);
+      const cents = 1200 * Math.log2(pitch.frequency / target);
+      const second = partialFrequency(samples, sampleRate, pitch.frequency * 2);
+      const third = partialFrequency(samples, sampleRate, pitch.frequency * 3);
+      let brightness = null;
+      if (second && third) {
+        const windowed = new Float32Array(samples.length);
+        for (let i = 0; i < samples.length; i++) {
+          windowed[i] = samples[i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / (samples.length - 1)));
+        }
+        const fundamentalAmplitude = goertzelMagnitude(windowed, sampleRate, pitch.frequency);
+        if (fundamentalAmplitude > 1e-8) {
+          brightness = (goertzelMagnitude(windowed, sampleRate, second) +
+            goertzelMagnitude(windowed, sampleRate, third)) / fundamentalAmplitude;
+        }
+      }
+      return {
+        frequency: pitch.frequency,
+        cents,
+        harmonic2: second ? 1200 * Math.log2(second / (pitch.frequency * 2)) : null,
+        harmonic3: third ? 1200 * Math.log2(third / (pitch.frequency * 3)) : null,
+        brightness,
+        rms: amplitude
+      };
+    }
+
+    function transferMetrics(samples, sampleRate, points) {
+      if (!samples || !samples.length || !sampleRate) return { tauE: null, hRatio: null };
+      const envelopeWindow = Math.max(1, Math.round(sampleRate * 0.02));
+      const envelopeHop = Math.max(1, Math.round(sampleRate * 0.01));
+      let peak = 0, peakAt = 0;
+      const envelope = [];
+      for (let start = 0; start < samples.length; start += envelopeHop) {
+        const end = Math.min(samples.length, start + envelopeWindow);
+        let sum = 0;
+        for (let i = start; i < end; i++) sum += samples[i] * samples[i];
+        const value = Math.sqrt(sum / Math.max(1, end - start));
+        envelope.push({ at: start, value });
+        if (value > peak) { peak = value; peakAt = envelope.length - 1; }
+      }
+      if (!(peak > 1e-8)) return { tauE: null, hRatio: null };
+
+      const cutoff = peak * 0.01;
+      let activeEnd = samples.length;
+      for (let i = peakAt + 1; i < envelope.length; i++) {
+        if (envelope[i].value <= cutoff) {
+          activeEnd = Math.min(samples.length, envelope[i].at + envelopeWindow);
+          break;
+        }
+      }
+      let energy = 0;
+      for (let i = 0; i < activeEnd; i++) energy += samples[i] * samples[i];
+      const tauE = energy / sampleRate / (peak * peak);
+
+      const frequencies = points.map(point => point.frequency).filter(Number.isFinite).sort((a, b) => a - b);
+      const f0 = frequencies.length ? frequencies[Math.floor(frequencies.length / 2)] : null;
+      let fundamentalEnergy = 0, harmonicEnergy = 0;
+      if (f0 > 0) {
+        const frameSize = Math.min(4096, samples.length);
+        const frameHop = Math.max(1, Math.round(sampleRate * 0.25));
+        const bandPower = (frame, centerFrequency) => {
+          let best = 0;
+          for (const offset of [-0.005, 0, 0.005]) {
+            const frequency = centerFrequency * (1 + offset);
+            if (frequency >= sampleRate / 2) continue;
+            const magnitude = goertzelMagnitude(frame, sampleRate, frequency);
+            best = Math.max(best, magnitude * magnitude);
+          }
+          return best;
+        };
+        for (let start = 0; start + frameSize <= activeEnd; start += frameHop) {
+          const frame = new Float32Array(frameSize);
+          for (let i = 0; i < frameSize; i++) frame[i] = samples[start + i] * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / Math.max(1, frameSize - 1)));
+          const base = bandPower(frame, f0);
+          if (base < 1e-16) continue;
+          fundamentalEnergy += base;
+          for (let harmonic = 2; harmonic <= 6; harmonic++) {
+            const frequency = f0 * harmonic;
+            if (frequency < sampleRate / 2) harmonicEnergy += bandPower(frame, frequency);
+          }
+        }
+      }
+      const hRatio = fundamentalEnergy > 0 ? harmonicEnergy / fundamentalEnergy : null;
+      return {
+        tauE: Number.isFinite(tauE) && tauE > 0 ? tauE : null,
+        hRatio: Number.isFinite(hRatio) && hRatio >= 0 ? hRatio : null
+      };
+    }
+
+    function joinAudioChunks(chunks) {
+      const length = chunks.reduce((sum, chunk) => sum + chunk.length, 0);
+      const joined = new Float32Array(length);
+      let offset = 0;
+      for (const chunk of chunks) { joined.set(chunk, offset); offset += chunk.length; }
+      return joined;
+    }
+
+    function clearArmButtons() {
+      $('armA').classList.remove('armed');
+      $('armB').classList.remove('armed');
+    }
+
+    function stopCapture() {
+      activeCapture = null;
+      armedSlot = null;
+      clearArmButtons();
+      updateSummary();
+      drawChart();
+    }
+
+    function startTake(slot) {
+      activeCapture = { slot, startedAt: performance.now(), recordedAt: new Date().toISOString(), points: [], audioChunks: [] };
+      setStatus(`Recording pluck ${takes[slot].length + 1} of ${$('takeCount').value} for Setup ${slot}…`);
+    }
+
+    function finishTake() {
+      if (!activeCapture) return;
+      const slot = activeCapture.slot;
+      if (activeCapture.points.length) {
+        if (!takes[slot].length) recordedAt[slot] = activeCapture.recordedAt;
+        const transfer = transferMetrics(joinAudioChunks(activeCapture.audioChunks), audioContext.sampleRate, activeCapture.points);
+        activeCapture.points.tauE = transfer.tauE;
+        activeCapture.points.hRatio = transfer.hRatio;
+        activeCapture.points.sourceFile = 'Live mic';
+        takes[slot].push(activeCapture.points);
+        latestAnalyzedTake = { slot, index: takes[slot].length - 1 };
+        takeSource[slot] = 'live';
+        recomputeMean(slot);
+      }
+      activeCapture = null;
+      updateSummary();
+      drawChart();
+      const required = Number($('takeCount').value);
+      if (takes[slot].length >= required) {
+        armedSlot = null;
+        clearArmButtons();
+        setStatus(`Captured ${takes[slot].length} plucks for Setup ${slot}; mean and confidence band updated.`);
+      } else {
+        setStatus(`Captured ${takes[slot].length} of ${required} plucks for Setup ${slot}. Play the next pluck.`);
+      }
+    }
+
+    function processAudioFrame(samples, sampleRate) {
+      const amplitude = rms(samples);
+      const threshold = Number($('threshold').value);
+      if (armedSlot && !activeCapture && amplitude >= threshold) startTake(armedSlot);
+      if (activeCapture) activeCapture.audioChunks.push(new Float32Array(samples));
+      const elapsed = activeCapture ? (performance.now() - activeCapture.startedAt) / 1000 : 0;
+      if (activeCapture && elapsed >= captureSeconds()) {
+        finishTake();
+      }
+      const liveView = $('graphView').value === 'live';
+      if (!activeCapture && !liveView) return;
+      const result = analyzeFrame(samples, sampleRate, amplitude);
+      const frame = { t: elapsed, rms: amplitude, ...(result || {}) };
+      if (result) {
+        $('liveFreq').textContent = `${result.frequency.toFixed(2)} Hz`;
+        $('liveCents').textContent = `${result.cents >= 0 ? '+' : ''}${result.cents.toFixed(2)} ¢`;
+      } else {
+        $('liveFreq').textContent = '-- Hz';
+        $('liveCents').textContent = '-- ¢';
+      }
+      if (activeCapture) activeCapture.points.push(frame);
+      if (liveView) {
+        liveNow = performance.now() / 1000;
+        livePoints.push({ ...frame, t: liveNow });
+        while (livePoints.length && livePoints[0].t < liveNow - LIVE_WINDOW_SECONDS) livePoints.shift();
+      }
+      drawChart();
+    }
+
+    async function populateMicrophones() {
+      const devices = await navigator.mediaDevices.enumerateDevices();
+      const select = $('micSelect');
+      const selected = select.value;
+      select.replaceChildren();
+      const inputs = devices.filter(device => device.kind === 'audioinput');
+      inputs.forEach((device, index) => {
+        const option = document.createElement('option');
+        option.value = device.deviceId;
+        option.textContent = device.label || `Microphone ${index + 1}`;
+        select.append(option);
+      });
+      if (selected && inputs.some(device => device.deviceId === selected)) select.value = selected;
+    }
+
+    async function initAudio(deviceId) {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error('Microphone input requires a supported browser and a secure context (HTTPS or localhost).');
+      }
+      if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioContext.state === 'suspended') await audioContext.resume();
+      const newStream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          deviceId: deviceId ? { exact: deviceId } : undefined,
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false
+        }
+      });
+      if (processor) {
+        processor.onaudioprocess = null;
+        processor.disconnect();
+      }
+      if (micSource) micSource.disconnect();
+      if (mutedOutput) mutedOutput.disconnect();
+      if (mediaStream) mediaStream.getTracks().forEach(track => track.stop());
+      mediaStream = newStream;
+      livePoints.length = 0;
+      mediaStream.getAudioTracks().forEach(track => {
+        track.addEventListener('ended', () => {
+          if (mediaStream !== newStream) return;
+          mediaStream = null;
+          stopCapture();
+          livePoints.length = 0;
+          $('liveFreq').textContent = '-- Hz';
+          $('liveCents').textContent = '-- ¢';
+          drawChart();
+          setStatus('Microphone disconnected. Enable the microphone to resume.', true);
+        });
+      });
+      await populateMicrophones();
+      micSource = audioContext.createMediaStreamSource(mediaStream);
+      processor = audioContext.createScriptProcessor(4096, 1, 1);
+      processor.onaudioprocess = event => processAudioFrame(event.inputBuffer.getChannelData(0), audioContext.sampleRate);
+      mutedOutput = audioContext.createGain();
+      mutedOutput.gain.value = 0;
+      micSource.connect(processor);
+      processor.connect(mutedOutput);
+      mutedOutput.connect(audioContext.destination);
+      setStatus($('graphView').value === 'live'
+        ? 'Live microphone feed is on. Play a note to see its pitch.'
+        : 'Microphone ready. Arm a setup, then pluck the string.');
+    }
+
+    function interpolate(points, time, field) {
+      if (!points.length || time < points[0].t || time > points[points.length - 1].t) return null;
+      let low = 0;
+      let high = points.length - 1;
+      while (low < high) {
+        const middle = Math.floor((low + high) / 2);
+        if (points[middle].t < time) low = middle + 1;
+        else high = middle;
+      }
+      const right = points[low];
+      if (right.t === time || low === 0) return Number.isFinite(right[field]) ? right[field] : null;
+      const left = points[low - 1];
+      if (time - left.t > 0.12 || right.t - time > 0.12) return null;
+      if (!Number.isFinite(left[field]) || !Number.isFinite(right[field])) return null;
+      const ratio = (time - left.t) / (right.t - left.t);
+      return left[field] + ratio * (right[field] - left[field]);
+    }
+
+    function recomputeMean(slot) {
+      const samples = [];
+      takes[slot].forEach(normalizeTake);
+      const included = takes[slot].filter(take => !take.excluded);
+      for (let t = 0; t <= captureSeconds(); t += HOP_SECONDS) {
+        const values = included.map(take => interpolate(take, t, 'cents')).filter(Number.isFinite);
+        const sustain = included.map(take => interpolate(take, t, 'sustain')).filter(Number.isFinite);
+        if (!values.length && !sustain.length) continue;
+        const mean = values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+        const variance = values.length > 1
+          ? values.reduce((sum, value) => sum + Math.pow(value - mean, 2), 0) / (values.length - 1)
+          : 0;
+        const harmonics2 = included.map(take => interpolate(take, t, 'harmonic2')).filter(Number.isFinite);
+        const harmonics3 = included.map(take => interpolate(take, t, 'harmonic3')).filter(Number.isFinite);
+        const brightness = included.map(take => interpolate(take, t, 'brightness')).filter(Number.isFinite);
+        samples.push({
+          t,
+          cents: mean,
+          sd: Math.sqrt(variance),
+          sustain: average(sustain),
+          brightness: average(brightness),
+          harmonic2: harmonics2.length ? harmonics2.reduce((a, b) => a + b, 0) / harmonics2.length : null,
+          harmonic3: harmonics3.length ? harmonics3.reduce((a, b) => a + b, 0) / harmonics3.length : null
+        });
+      }
+      means[slot] = samples;
+    }
+
+    function average(values) {
+      return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : null;
+    }
+
+    function windowMean(points, field, start = integrationWindow.start, end = integrationWindow.end) {
+      return average(points.filter(point => point.t >= start && point.t <= end && Number.isFinite(point[field])).map(point => point[field]));
+    }
+
+    function settledPitch(slot) {
+      return average(takes[slot].filter(take => !take.excluded).map(take => windowMean(take, 'cents')).filter(Number.isFinite));
+    }
+
+    function formatCents(value) {
+      return value === null ? '--' : `${value >= 0 ? '+' : ''}${value.toFixed(2)}`;
+    }
+
+    function updateTakeList(slot) {
+      const list = $(`takeList${slot}`);
+      list.replaceChildren();
+      const sources = [...new Set(takes[slot].map(take => take.sourceFile).filter(Boolean))];
+      $(`source${slot}`).textContent = sources.length ? sources.join(' / ') : 'No takes';
+      takes[slot].forEach((take, index) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = `take-pill ${slot === 'A' ? 'a-button' : 'b-button'}`;
+        button.setAttribute('aria-pressed', String(!take.excluded));
+        button.textContent = `T${index + 1} · ${formatCents(windowMean(take, 'cents'))} ¢`;
+        button.title = take.excluded ? 'Excluded; click to include' : 'Included; click to exclude';
+        button.addEventListener('click', () => {
+          take.excluded = !take.excluded;
+          recomputeMean(slot);
+          updateSummary();
+          drawChart();
+          $(`takeList${slot}`).children[index].focus();
+        });
+        list.append(button);
+      });
+    }
+
+    function normalizeTake(points) {
+      const peak = points.reduce((max, point) => Math.max(max, point.rms || 0), 0);
+      points.forEach(point => {
+        point.sustain = peak > 0 ? Math.max(-80, 20 * Math.log10(Math.max(point.rms, peak * 0.0001) / peak)) : null;
+      });
+    }
+
+    function sustainMetrics(points) {
+      if (!points.length) return null;
+      let peakIndex = 0;
+      for (let i = 1; i < points.length; i++) {
+        if (points[i].rms > points[peakIndex].rms) peakIndex = i;
+      }
+      let start = null;
+      for (let i = peakIndex + 1; i < points.length; i++) {
+        const left = points[i - 1];
+        const right = points[i];
+        if (!Number.isFinite(left.sustain) || !Number.isFinite(right.sustain) || right.t - left.t > 0.12) continue;
+        const crossing = level => left.t + (right.t - left.t) * (level - left.sustain) / (right.sustain - left.sustain);
+        if (start === null && left.sustain >= -5 && right.sustain <= -5 && right.sustain < left.sustain) start = crossing(-5);
+        if (start !== null && left.sustain >= -25 && right.sustain <= -25 && right.sustain < left.sustain) {
+          const duration = crossing(-25) - start;
+          if (duration > 0) return { t20: duration, rate: -20 / duration };
+        }
+      }
+      return null;
+    }
+
+    function updateSummary() {
+      const a = settledPitch('A');
+      const b = settledPitch('B');
+      for (const slot of ['A', 'B']) {
+        const count = takes[slot].filter(take => !take.excluded).length;
+        $(`avgLabel${slot}`).textContent = `SETUP ${slot} · ${integrationWindow.start.toFixed(1)}–${integrationWindow.end.toFixed(1)} s MEAN · n = ${count}/${takes[slot].length}`;
+        updateTakeList(slot);
+      }
+      $('avgA').textContent = a === null ? '-- ¢' : `${a >= 0 ? '+' : ''}${a.toFixed(2)} ¢`;
+      $('avgB').textContent = b === null ? '-- ¢' : `${b >= 0 ? '+' : ''}${b.toFixed(2)} ¢`;
+      $('deltaAB').textContent = a === null || b === null ? '-- ¢' : `${b - a >= 0 ? '+' : ''}${(b - a).toFixed(2)} ¢`;
+      const perSetup = slot => {
+        const included = takes[slot].filter(take => !take.excluded);
+        const metrics = included.map(sustainMetrics).filter(Boolean);
+        const meanField = field => average(included.map(take => windowMean(take, field)).filter(Number.isFinite));
+        const attack = included.map(take => {
+          const initial = windowMean(take, 'cents', 0.05, 0.20);
+          const settled = windowMean(take, 'cents');
+          return initial === null || settled === null ? null : initial - settled;
+        }).filter(Number.isFinite);
+        return {
+          t20: average(metrics.map(metric => metric.t20)),
+          rate: average(metrics.map(metric => metric.rate)),
+          brightness: meanField('brightness'),
+          attack: average(attack),
+          harmonic2: meanField('harmonic2'),
+          harmonic3: meanField('harmonic3')
+        };
+      };
+      const setupA = perSetup('A');
+      const setupB = perSetup('B');
+      const formatSummary = (key, unit) => {
+        const left = setupA[key], right = setupB[key];
+        const format = value => value === null ? '--' : value.toFixed(2);
+        const delta = left === null || right === null ? '--' : `${right - left >= 0 ? '+' : ''}${(right - left).toFixed(2)}`;
+        return `${format(left)} / ${format(right)} / ${delta}${unit}`;
+      };
+      $('t20Summary').textContent = formatSummary('t20', ' s');
+      $('decaySummary').textContent = formatSummary('rate', ' dB/s');
+      $('brightnessSummary').textContent = formatSummary('brightness', '');
+      $('attackSummary').textContent = formatSummary('attack', ' ¢');
+      $('stretchA').textContent = `${formatCents(setupA.harmonic2)} / ${formatCents(setupA.harmonic3)} ¢`;
+      $('stretchB').textContent = `${formatCents(setupB.harmonic2)} / ${formatCents(setupB.harmonic3)} ¢`;
+    }
+
+    function drawChart() {
+      const rect = canvas.getBoundingClientRect();
+      const ratio = window.devicePixelRatio || 1;
+      const width = Math.max(1, Math.round(rect.width * ratio));
+      const height = Math.max(1, Math.round(rect.height * ratio));
+      if (canvas.width !== width || canvas.height !== height) {
+        canvas.width = width;
+        canvas.height = height;
+      }
+      chart.setTransform(ratio, 0, 0, ratio, 0, 0);
+      const w = rect.width;
+      const h = rect.height;
+      const pad = { left: 58, right: 18, top: 18, bottom: 34 };
+      const plotW = w - pad.left - pad.right;
+      const plotH = h - pad.top - pad.bottom;
+      const range = Number($('yRange').value);
+      const liveView = $('graphView').value === 'live';
+      const duration = liveView ? LIVE_WINDOW_SECONDS : captureSeconds();
+      const sustainView = $('displayMode').value === 'sustain';
+      const minY = sustainView ? -80 : -range;
+      const maxY = sustainView ? 0 : range;
+      $('bandLegend').hidden = liveView || $('displayMode').value !== 'fundamental';
+      $('windowLegend').hidden = liveView;
+      $('yRange').disabled = sustainView;
+      chart.clearRect(0, 0, w, h);
+      chart.fillStyle = '#0d1117';
+      chart.fillRect(0, 0, w, h);
+      if (!liveView) {
+        const start = Math.min(duration, integrationWindow.start);
+        const end = Math.min(duration, integrationWindow.end);
+        if (end > start) {
+          chart.fillStyle = 'rgba(227, 179, 65, 0.10)';
+          chart.fillRect(pad.left + start / duration * plotW, pad.top, (end - start) / duration * plotW, plotH);
+        }
+      }
+      chartBounds = { ...pad, plotW, plotH, range, duration, width: w, height: h };
+      chart.font = '12px system-ui, sans-serif';
+      chart.textBaseline = 'middle';
+      const step = sustainView ? 10 : range <= 5 ? 1 : range <= 10 ? 2 : 5;
+      for (let value = minY; value <= maxY; value += step) {
+        const y = pad.top + (maxY - value) * plotH / (maxY - minY);
+        chart.beginPath();
+        chart.strokeStyle = value === 0 ? '#484f58' : '#21262d';
+        chart.lineWidth = value === 0 ? 1.5 : 1;
+        chart.moveTo(pad.left, y);
+        chart.lineTo(w - pad.right, y);
+        chart.stroke();
+        chart.fillStyle = '#8b949e';
+        chart.textAlign = 'right';
+        chart.fillText(`${value > 0 ? '+' : ''}${value}${sustainView ? ' dB' : '¢'}`, pad.left - 8, y);
+      }
+      const timeStep = duration <= 3 ? 0.5 : duration <= 5 ? 1 : duration <= 10 ? 2 : duration <= 30 ? 5 : duration <= 60 ? 10 : 20;
+      for (let time = 0; time <= duration; time += timeStep) {
+        const x = pad.left + time / duration * plotW;
+        chart.beginPath();
+        chart.strokeStyle = '#21262d';
+        chart.moveTo(x, pad.top);
+        chart.lineTo(x, h - pad.bottom);
+        chart.stroke();
+        chart.fillStyle = '#8b949e';
+        chart.textAlign = 'center';
+        chart.fillText(`${(liveView ? time - duration : time).toFixed(1)}s`, x, h - 15);
+      }
+      if ($('displayMode').value === 'harmonics') {
+        chart.fillStyle = '#8b949e';
+        chart.textAlign = 'left';
+        chart.fillText('Harmonic deviation from exact integer multiple · 2nd partial solid, 3rd partial dashed', pad.left, 9);
+      }
+
+      const yFor = value => pad.top + (maxY - Math.max(minY, Math.min(maxY, value))) * plotH / (maxY - minY);
+      if (liveView) {
+        if (sustainView) normalizeTake(livePoints);
+        const drawLiveLine = (field, dashed) => {
+          chart.beginPath();
+          chart.strokeStyle = '#e3b341';
+          chart.lineWidth = 2;
+          chart.setLineDash(dashed ? [5, 4] : []);
+          let started = false;
+          for (const point of livePoints) {
+            const value = point[field];
+            if (!Number.isFinite(value)) { started = false; continue; }
+            const x = pad.left + (point.t - liveNow + duration) / duration * plotW;
+            if (!started) { chart.moveTo(x, yFor(value)); started = true; }
+            else chart.lineTo(x, yFor(value));
+          }
+          chart.stroke();
+          chart.setLineDash([]);
+        };
+        if ($('displayMode').value === 'harmonics') {
+          drawLiveLine('harmonic2', false);
+          drawLiveLine('harmonic3', true);
+        } else if (sustainView) {
+          drawLiveLine('sustain', false);
+        } else {
+          drawLiveLine('cents', false);
+        }
+        return;
+      }
+      ['A', 'B'].forEach(slot => {
+        const color = slot === 'A' ? '#3fb950' : '#58a6ff';
+        const points = means[slot];
+        if (points.length < 1) return;
+        if ($('displayMode').value === 'fundamental') {
+          let segment = [];
+          const fillBand = () => {
+            if (!segment.length) return;
+            chart.beginPath();
+            segment.forEach((point, index) => {
+              const x = pad.left + point.t / duration * plotW;
+              const y = yFor(point.cents - point.sd);
+              if (!index) chart.moveTo(x, y); else chart.lineTo(x, y);
+            });
+            for (let index = segment.length - 1; index >= 0; index--) {
+              const point = segment[index];
+              chart.lineTo(pad.left + point.t / duration * plotW, yFor(point.cents + point.sd));
+            }
+            chart.closePath();
+            chart.globalAlpha = 0.17;
+            chart.fillStyle = color;
+            chart.fill();
+            chart.globalAlpha = 1;
+            segment = [];
+          };
+          for (const point of points) {
+            if (!Number.isFinite(point.cents)) { fillBand(); continue; }
+            if (segment.length && point.t - segment[segment.length - 1].t > 0.12) fillBand();
+            segment.push(point);
+          }
+          fillBand();
+        }
+        const drawLine = (field, dashed) => {
+          chart.beginPath();
+          chart.strokeStyle = color;
+          chart.lineWidth = 2;
+          chart.setLineDash(dashed ? [5, 4] : []);
+          let started = false;
+          let previousTime = null;
+          for (const point of points) {
+            const value = point[field];
+            if (!Number.isFinite(value)) { started = false; continue; }
+            if (previousTime !== null && point.t - previousTime > 0.12) started = false;
+            const x = pad.left + point.t / duration * plotW;
+            const y = yFor(value);
+            if (!started) { chart.moveTo(x, y); started = true; }
+            else chart.lineTo(x, y);
+            previousTime = point.t;
+          }
+          chart.stroke();
+          chart.setLineDash([]);
+        };
+        if ($('displayMode').value === 'harmonics') {
+          drawLine('harmonic2', false);
+          drawLine('harmonic3', true);
+        } else if (sustainView) {
+          drawLine('sustain', false);
+        } else {
+          drawLine('cents', false);
+        }
+      });
+      if (activeCapture && activeCapture.points.length > 1) {
+        if (sustainView) normalizeTake(activeCapture.points);
+        chart.beginPath();
+        chart.strokeStyle = activeCapture.slot === 'A' ? '#3fb950' : '#58a6ff';
+        chart.globalAlpha = 0.55;
+        let started = false;
+        activeCapture.points.forEach(point => {
+          const value = sustainView ? point.sustain : $('displayMode').value === 'fundamental' ? point.cents : point.harmonic2;
+          if (!Number.isFinite(value)) { started = false; return; }
+          const x = pad.left + point.t / duration * plotW;
+          const y = yFor(value);
+          if (!started) { chart.moveTo(x, y); started = true; } else chart.lineTo(x, y);
+        });
+        chart.stroke();
+        chart.globalAlpha = 1;
+      }
+    }
+
+    function updateHover(event) {
+      if (!chartBounds) return;
+      const rect = canvas.getBoundingClientRect();
+      const x = event.clientX - rect.left;
+      const b = chartBounds;
+      if (x < b.left || x > b.left + b.plotW) {
+        $('hoverReadout').textContent = 'Move over graph';
+        drawChart();
+        return;
+      }
+      const time = (x - b.left) / b.plotW * b.duration;
+      const sustainView = $('displayMode').value === 'sustain';
+      const fmt = value => value === null ? '--' : `${value >= 0 ? '+' : ''}${value.toFixed(2)}${sustainView ? ' dB' : '¢'}`;
+      if ($('graphView').value === 'live') {
+        const at = liveNow - b.duration + time;
+        if ($('displayMode').value === 'harmonics') {
+          $('hoverReadout').textContent = `${(time - b.duration).toFixed(3)}s · 2nd ${fmt(interpolate(livePoints, at, 'harmonic2'))} · 3rd ${fmt(interpolate(livePoints, at, 'harmonic3'))}`;
+        } else {
+          $('hoverReadout').textContent = `${(time - b.duration).toFixed(3)}s · Live ${fmt(interpolate(livePoints, at, sustainView ? 'sustain' : 'cents'))}`;
+        }
+      } else {
+        const a = interpolate(means.A, time, sustainView ? 'sustain' : 'cents');
+        const other = interpolate(means.B, time, sustainView ? 'sustain' : 'cents');
+        $('hoverReadout').textContent = `${time.toFixed(3)}s · A ${fmt(a)} · B ${fmt(other)} · Δ ${fmt(a === null || other === null ? null : other - a)}`;
+      }
+      drawChart();
+      const scale = window.devicePixelRatio || 1;
+      const crossX = x;
+      const crossY = event.clientY - rect.top;
+      chart.setTransform(scale, 0, 0, scale, 0, 0);
+      chart.save();
+      chart.strokeStyle = '#e6edf3';
+      chart.globalAlpha = 0.65;
+      chart.setLineDash([3, 4]);
+      chart.beginPath();
+      chart.moveTo(crossX, b.top);
+      chart.lineTo(crossX, b.top + b.plotH);
+      chart.moveTo(b.left, crossY);
+      chart.lineTo(b.left + b.plotW, crossY);
+      chart.stroke();
+      chart.restore();
+    }
+
+    function readMarkers(buffer, sampleRate, totalSamples) {
+      const view = new DataView(buffer);
+      if (view.byteLength < 12 || readFourCC(view, 0) !== 'RIFF' || readFourCC(view, 8) !== 'WAVE') return [];
+      const markers = new Map();
+      const labels = new Map();
+      let sourceRate = null;
+      for (let offset = 12; offset + 8 <= view.byteLength;) {
+        const id = readFourCC(view, offset);
+        const size = view.getUint32(offset + 4, true);
+        const start = offset + 8;
+        const end = Math.min(start + size, view.byteLength);
+        if (id === 'fmt ' && size >= 8 && start + 8 <= end) {
+          sourceRate = view.getUint32(start + 4, true);
+        } else if (id === 'cue ' && size >= 4 && start + 4 <= end) {
+          const count = view.getUint32(start, true);
+          for (let i = 0; i < count; i++) {
+            const entry = start + 4 + i * 24;
+            if (entry + 24 > end) break;
+            const cueId = view.getUint32(entry, true);
+            const sampleOffset = view.getUint32(entry + 20, true);
+            markers.set(cueId, sampleOffset);
+          }
+        } else if (id === 'LIST' && size >= 4 && readFourCC(view, start) === 'adtl') {
+          for (let sub = start + 4; sub + 8 <= end;) {
+            const subId = readFourCC(view, sub);
+            const subSize = view.getUint32(sub + 4, true);
+            const data = sub + 8;
+            if (subId === 'labl' && subSize >= 4 && data + subSize <= end) {
+              const cueId = view.getUint32(data, true);
+              let label = '';
+              for (let i = data + 4; i < data + subSize && view.getUint8(i) !== 0; i++) label += String.fromCharCode(view.getUint8(i));
+              labels.set(cueId, label);
+            }
+            sub = data + subSize + (subSize % 2);
+          }
+        }
+        offset = start + size + (size % 2);
+      }
+      if (markers.size && !sourceRate) throw new Error('WAV markers require a valid source sample rate.');
+      return Array.from(markers, ([id, sample]) => {
+        const decodedSample = Math.round(sample * sampleRate / sourceRate);
+        if (decodedSample >= totalSamples) throw new Error(`Marker ${id} is outside the decoded audio.`);
+        return {
+          id,
+          sample: decodedSample,
+          label: labels.get(id) || `Marker ${id}`,
+          time: sample / sourceRate
+        };
+      }).sort((a, b) => a.sample - b.sample);
+    }
+
+    function readFourCC(view, offset) {
+      if (offset + 4 > view.byteLength) return '';
+      return String.fromCharCode(view.getUint8(offset), view.getUint8(offset + 1), view.getUint8(offset + 2), view.getUint8(offset + 3));
+    }
+
+    async function decodeWav(file) {
+      const loadRevision = ++wavLoadRevision;
+      wavAnalysisRevision++;
+      loadedWav = null;
+      $('wavTake').disabled = true;
+      for (const id of ['wavA', 'wavB', 'wavAllA', 'wavAllB']) $(id).disabled = true;
+      setStatus(`Loading ${file.name}…`);
+      if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+      const raw = await file.arrayBuffer();
+      if (loadRevision !== wavLoadRevision) return;
+      const decoded = await audioContext.decodeAudioData(raw.slice(0));
+      if (loadRevision !== wavLoadRevision) return;
+      const markers = readMarkers(raw, decoded.sampleRate, decoded.length);
+      const select = $('wavTake');
+      select.replaceChildren();
+      if (markers.length) {
+        markers.forEach((marker, index) => {
+          const next = markers[index + 1];
+          const end = next ? next.sample : decoded.length;
+          const option = document.createElement('option');
+          option.value = `${marker.sample}:${end}`;
+          option.textContent = `${marker.label} · ${marker.time.toFixed(3)}s`;
+          select.append(option);
+        });
+        setStatus(`Loaded ${file.name}: found ${markers.length} cue marker${markers.length === 1 ? '' : 's'}; select a marked take.`);
+      } else {
+        const option = document.createElement('option');
+        option.value = `0:${decoded.length}`;
+        option.textContent = 'Whole recording (no cue markers found)';
+        select.append(option);
+        setStatus(`Loaded ${file.name}: no cue markers found; whole recording is available as one take.`);
+      }
+      loadedWav = { decoded, sampleRate: decoded.sampleRate, markers, name: file.name };
+      select.disabled = false;
+      $('wavA').disabled = false;
+      $('wavB').disabled = false;
+      $('wavAllA').disabled = markers.length === 0;
+      $('wavAllB').disabled = markers.length === 0;
+    }
+
+    async function analyzeWavWindow(wav, start, end, duration, revision) {
+      const { decoded, sampleRate } = wav;
+      const channelCount = decoded.numberOfChannels;
+      const mono = new Float32Array(end - start);
+      for (let channel = 0; channel < channelCount; channel++) {
+        const data = decoded.getChannelData(channel);
+        for (let i = 0; i < mono.length; i++) mono[i] += data[start + i] / channelCount;
+      }
+      const threshold = Number($('threshold').value);
+      const windowSize = 4096;
+      const hopSize = 1024;
+      let onset = 0;
+      for (let i = 0; i + windowSize <= mono.length; i += hopSize) {
+        if (rms(mono.subarray(i, i + windowSize)) >= threshold) { onset = i; break; }
+      }
+      const points = [];
+      const finish = Math.min(mono.length, onset + duration * sampleRate);
+      for (let i = onset; i + windowSize <= finish; i += hopSize) {
+        const frame = mono.subarray(i, i + windowSize);
+        const amplitude = rms(frame);
+        const result = analyzeFrame(frame, sampleRate, amplitude);
+        points.push({ t: (i - onset) / sampleRate, rms: amplitude, ...(result || {}) });
+        if (i % (hopSize * 40) === 0) {
+          await new Promise(resolve => setTimeout(resolve, 0));
+          if (revision !== wavAnalysisRevision) return null;
+        }
+      }
+      const transfer = transferMetrics(mono.subarray(onset, finish), sampleRate, points);
+      points.tauE = transfer.tauE;
+      points.hRatio = transfer.hRatio;
+      return { points, availableSeconds: (mono.length - onset) / sampleRate };
+    }
+
+    async function analyzeWavTake(slot, allMarkers = false) {
+      if (!loadedWav) return;
+      const wav = loadedWav;
+      if (allMarkers && !wav.markers.length) {
+        setStatus('No cue markers found. Analyze the whole recording as a single take instead.', true);
+        return;
+      }
+      const revision = ++wavAnalysisRevision;
+      const duration = captureSeconds();
+      const wasArmed = Boolean(armedSlot);
+      if (wasArmed) stopCapture();
+      const windows = allMarkers
+        ? wav.markers.map((marker, index) => ({
+          start: marker.sample,
+          end: index + 1 < wav.markers.length ? wav.markers[index + 1].sample : wav.decoded.length,
+          label: `${marker.label} (${marker.time.toFixed(3)}s)`
+        }))
+        : [{ start: Number($('wavTake').value.split(':')[0]), end: Number($('wavTake').value.split(':')[1]), label: $('wavTake').selectedOptions[0].textContent }];
+      const analyzed = [];
+      const missingPitch = [];
+      const shortened = [];
+      for (const [index, window] of windows.entries()) {
+        setStatus(`Analyzing ${index + 1} of ${windows.length} for Setup ${slot}${wasArmed ? ' (live capture stopped)' : ''}…`);
+        const result = await analyzeWavWindow(wav, window.start, window.end, duration, revision);
+        if (revision !== wavAnalysisRevision) return;
+        const { points, availableSeconds } = result;
+        if (!points.length || !points.some(point => point.rms > 0)) {
+          setStatus(`No audio frames found for ${window.label}. Setup ${slot} was not changed.`, true);
+          return;
+        }
+        if (availableSeconds < duration) shortened.push(`${window.label}: ${availableSeconds.toFixed(1)}s`);
+        if (!points.some(point => Number.isFinite(point.cents))) missingPitch.push(window.label);
+        points.tauE = result.points.tauE;
+        points.hRatio = result.points.hRatio;
+        points.sourceFile = wav.name;
+        analyzed.push(points);
+      }
+      takes[slot] = analyzed;
+      latestAnalyzedTake = analyzed.length ? { slot, index: analyzed.length - 1 } : null;
+      recordedAt[slot] = null;
+      takeSource[slot] = 'wav';
+      recomputeMean(slot);
+      updateSummary();
+      drawChart();
+      const message = `Analyzed ${analyzed.length} ${analyzed.length === 1 ? 'take' : 'takes'} as Setup ${slot}, replacing its previous takes.${wasArmed ? ' Live capture was stopped.' : ''}${shortened.length ? ` Shortened by next marker or end of file: ${shortened.join(', ')}.` : ''}`;
+      setStatus(missingPitch.length
+        ? `${message} No reliable pitch or brightness for: ${missingPitch.join(', ')}.`
+        : message, missingPitch.length > 0);
+    }
+
+    function exportCsv() {
+      const rows = [['Setup', 'Source', 'Time_s', 'Frequency_Hz', 'Cents_Offset', 'StdDev_Cents', 'Harmonic2_Deviation_Cents', 'Harmonic3_Deviation_Cents', 'RMS', 'Normalized_Sustain_dB', 'Harmonic_Brightness_Ratio', 'Capture_Duration_s', 'Source_File', 'Excluded']];
+      const number = (value, digits) => Number.isFinite(value) ? value.toFixed(digits) : '';
+      ['A', 'B'].forEach(slot => {
+        takes[slot].forEach((take, index) => take.forEach(point => rows.push([
+          slot, `Take ${index + 1}`, point.t.toFixed(4), number(point.frequency, 4),
+          number(point.cents, 4), '', number(point.harmonic2, 4),
+          number(point.harmonic3, 4), number(point.rms, 6), number(point.sustain, 4), number(point.brightness, 4), captureSeconds(), take.sourceFile || '', take.excluded ? 'true' : 'false'
+        ])));
+        means[slot].forEach(point => rows.push([
+          slot, 'Mean', point.t.toFixed(4), '', number(point.cents, 4), Number.isFinite(point.cents) ? number(point.sd, 4) : '',
+          number(point.harmonic2, 4), number(point.harmonic3, 4), '', number(point.sustain, 4), number(point.brightness, 4), captureSeconds(), [...new Set(takes[slot].filter(take => !take.excluded).map(take => take.sourceFile).filter(Boolean))].join(' / '), ''
+        ]));
+      });
+      const csv = rows.map(row => row.map(value => `"${String(value).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+      const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'classical-guitar-saddle-comparison.csv';
+      link.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function arm(slot) {
+      if (!audioContext || !mediaStream) {
+        setStatus('Enable the microphone before arming a live capture.', true);
+        return;
+      }
+      wavAnalysisRevision++;
+      const target = Number($('takeCount').value);
+      if (takes[slot].length >= target) {
+        takes[slot] = [];
+        if (latestAnalyzedTake && latestAnalyzedTake.slot === slot) latestAnalyzedTake = null;
+        means[slot] = [];
+        takeSource[slot] = null;
+        recordedAt[slot] = null;
+        updateSummary();
+        drawChart();
+      }
+      armedSlot = slot;
+      activeCapture = null;
+      clearArmButtons();
+      $(`arm${slot}`).classList.add('armed');
+      setStatus(`Setup ${slot} armed. Play a pluck above the trigger threshold.`);
+    }
+
+    $('enableMic').addEventListener('click', () => initAudio($('micSelect').value || undefined).catch(error => setStatus(error.message, true)));
+    $('micSelect').addEventListener('change', event => initAudio(event.target.value).catch(error => setStatus(error.message, true)));
+    $('armA').addEventListener('click', () => arm('A'));
+    $('armB').addEventListener('click', () => arm('B'));
+    $('wavInput').addEventListener('change', event => {
+      const file = event.target.files && event.target.files[0];
+      if (file) decodeWav(file).catch(error => setStatus(`Could not decode WAV: ${error.message}`, true));
+    });
+    $('wavA').addEventListener('click', () => analyzeWavTake('A').catch(error => setStatus(`WAV analysis failed: ${error.message}`, true)));
+    $('wavB').addEventListener('click', () => analyzeWavTake('B').catch(error => setStatus(`WAV analysis failed: ${error.message}`, true)));
+    $('wavAllA').addEventListener('click', () => analyzeWavTake('A', true).catch(error => setStatus(`WAV analysis failed: ${error.message}`, true)));
+    $('wavAllB').addEventListener('click', () => analyzeWavTake('B', true).catch(error => setStatus(`WAV analysis failed: ${error.message}`, true)));
+    $('exportCsv').addEventListener('click', exportCsv);
+    $('captureDuration').addEventListener('change', () => {
+      wavAnalysisRevision++;
+      takes.A = [];
+      takes.B = [];
+      latestAnalyzedTake = null;
+      takeSource.A = null;
+      takeSource.B = null;
+      recordedAt.A = null;
+      recordedAt.B = null;
+      means.A = [];
+      means.B = [];
+      stopCapture();
+      $('hoverReadout').textContent = 'Move over graph';
+      setStatus(`Capture duration set to ${captureSeconds()} seconds. Setup A and B takes cleared; capture and WAV analysis canceled.`);
+      saveSettings();
+    });
+    $('graphView').addEventListener('change', () => {
+      const liveView = $('graphView').value === 'live';
+      $('liveLegend').hidden = !liveView;
+      livePoints.length = 0;
+      liveNow = 0;
+      $('liveFreq').textContent = '-- Hz';
+      $('liveCents').textContent = '-- ¢';
+      $('hoverReadout').textContent = 'Move over graph';
+      if (liveView) {
+        setStatus(mediaStream
+          ? 'Live microphone feed is on. Play a note to see its pitch.'
+          : 'Enable the microphone to start the live feed.');
+      } else {
+        setStatus(mediaStream
+          ? 'A/B comparison view restored. The microphone remains enabled.'
+          : 'A/B comparison view restored. Enable the microphone to capture a take.');
+      }
+      drawChart();
+    });
+    for (const id of ['noteSelect', 'a4Ref']) {
+      $(id).addEventListener('change', () => {
+        wavAnalysisRevision++;
+        setStatus('Reference changed; any in-progress WAV analysis was canceled.');
+        livePoints.length = 0;
+        $('liveFreq').textContent = '-- Hz';
+        $('liveCents').textContent = '-- ¢';
+        drawChart();
+        if (id === 'a4Ref') {
+          if (!$('a4Ref').value || !$('a4Ref').checkValidity()) {
+            setStatus('A4 calibration must be between 400 and 480 Hz.', true);
+          } else saveSettings();
+        }
+      });
+    }
+    $('displayMode').addEventListener('change', drawChart);
+    $('yRange').addEventListener('change', () => { drawChart(); saveSettings(); });
+    $('threshold').addEventListener('input', () => {
+      wavAnalysisRevision++;
+      setStatus('Trigger threshold changed; any in-progress WAV analysis was canceled.');
+      saveSettings();
+    });
+    $('takeCount').addEventListener('change', () => {
+      ['A', 'B'].forEach(slot => {
+        if (takeSource[slot] === 'live' && takes[slot].length > Number($('takeCount').value)) {
+          takes[slot] = takes[slot].slice(-Number($('takeCount').value));
+          recomputeMean(slot);
+        }
+      });
+      updateSummary();
+      drawChart();
+    });
+    for (const id of ['windowStart', 'windowEnd']) {
+      $(id).addEventListener('input', () => {
+        const start = Number($('windowStart').value);
+        const end = Number($('windowEnd').value);
+        if (!$('windowStart').value || !$('windowEnd').value ||
+            !$('windowStart').checkValidity() || !$('windowEnd').checkValidity() || end <= start) {
+          $('windowError').textContent = 'Enter non-negative values with the end later than the start. The last valid window remains in use.';
+          return;
+        }
+        $('windowError').textContent = '';
+        integrationWindow = { start, end };
+        updateSummary();
+        drawChart();
+        saveSettings();
+      });
+    }
+    function updateCalculator() {
+      const read = id => {
+        const input = $(id);
+        return input.value !== '' && input.checkValidity() ? Number(input.value) : null;
+      };
+      const aOpen = read('aOpen'), aFret = read('aFret');
+      const bOpen = read('bOpen'), bFret = read('bFret');
+      const a = aOpen === null || aFret === null ? null : aFret - aOpen;
+      const b = bOpen === null || bFret === null ? null : bFret - bOpen;
+      $('errorA').textContent = `${formatCents(a)} ¢`;
+      $('errorB').textContent = `${formatCents(b)} ¢`;
+      $('improvement').textContent = `${formatCents(a === null || b === null ? null : b - a)} ¢`;
+    }
+    for (const id of ['aOpen', 'aFret', 'bOpen', 'bFret']) $(id).addEventListener('input', updateCalculator);
+    function storeIntonation(position) {
+      const missing = [];
+      for (const slot of ['A', 'B']) {
+        const value = settledPitch(slot);
+        if (value === null) missing.push(slot);
+        else $(`${slot.toLowerCase()}${position}`).value = String(value);
+      }
+      updateCalculator();
+      if (missing.length) setStatus(`No settled pitch for Setup ${missing.join(' or ')}; its stored value was not changed.`, true);
+      else setStatus(`Stored current A/B settled pitch as ${position === 'Open' ? 'Open' : '12th Fret'}.`);
+    }
+    $('storeOpen').addEventListener('click', () => storeIntonation('Open'));
+    $('storeFret').addEventListener('click', () => storeIntonation('Fret'));
+    canvas.addEventListener('mousemove', updateHover);
+    canvas.addEventListener('mouseleave', () => { $('hoverReadout').textContent = 'Move over graph'; drawChart(); });
+    document.querySelectorAll('.collapsible-panel').forEach(panel => panel.addEventListener('toggle', () => {
+      if (panel.open && panel.querySelector('#plot')) requestAnimationFrame(drawChart);
+    }));
+    window.addEventListener('resize', drawChart);
+    restoreSettings();
+    updateSummary();
+    drawChart();
+  </script>
+  <script>
+    'use strict';
+    (() => {
+      const storageKey = 'guitarAnalyzerDatasetsV1';
+      const list = $('datasetList');
+      const storageStatus = $('datasetStorageStatus');
+      let datasets = [];
+      let storageReadable = true;
+
+      const id = () => window.crypto && crypto.randomUUID
+        ? crypto.randomUUID()
+        : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+
+      function normalizeDataset(value) {
+        if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Each dataset must be an object.');
+        const meta = value.meta == null ? {} : value.meta;
+        if (typeof meta !== 'object' || Array.isArray(meta)) throw new Error('Invalid dataset metadata.');
+        const text = key => {
+          if (meta[key] == null) return '';
+          if (typeof meta[key] !== 'string') throw new Error(`Invalid ${key}.`);
+          return meta[key];
+        };
+        const photos = meta.photos == null ? [] : meta.photos;
+        if (!Array.isArray(photos)) throw new Error('Dataset photos must be an array.');
+        const normalizedPhotos = photos.map(photo => {
+          if (!photo || typeof photo !== 'object' || typeof photo.dataUrl !== 'string' ||
+              !/^data:image\/(?:jpeg|png|webp|gif);base64,/i.test(photo.dataUrl)) {
+            throw new Error('Invalid photo data in dataset.');
+          }
+          return {
+            ...photo,
+            id: typeof photo.id === 'string' && photo.id ? photo.id : id(),
+            caption: typeof photo.caption === 'string' ? photo.caption : '',
+            addedAt: typeof photo.addedAt === 'string' ? photo.addedAt : '',
+            dataUrl: photo.dataUrl
+          };
+        });
+        return {
+          ...value,
+          id: typeof value.id === 'string' && value.id ? value.id : id(),
+          meta: { ...meta, stringBrand: text('stringBrand'), stringInstallDate: text('stringInstallDate'),
+            stringNotes: text('stringNotes'), saddleNotes: text('saddleNotes'), photos: normalizedPhotos }
+        };
+      }
+
+      function persist() {
+        if (!storageReadable) {
+          storageStatus.textContent = 'Storage could not be read; changes are only in memory. Export JSON to avoid losing them.';
+          return false;
+        }
+        try {
+          localStorage.setItem(storageKey, JSON.stringify(datasets));
+          storageStatus.textContent = 'Datasets saved in this browser. Export JSON for a backup.';
+          return true;
+        } catch (error) {
+          const quota = error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED';
+          const message = quota
+            ? 'Browser storage is full or near capacity. Changes are only in memory; export datasets as JSON now or remove photos and save again.'
+            : `Could not save datasets: ${error.message}. Changes are only in memory; export JSON now.`;
+          storageStatus.textContent = message;
+          alert(message);
+          return false;
+        }
+      }
+
+      function readStored() {
+        try {
+          const stored = localStorage.getItem(storageKey);
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (!Array.isArray(parsed)) throw new Error('Saved datasets must be an array.');
+            datasets = parsed.map(normalizeDataset);
+          }
+        } catch (error) {
+          storageReadable = false;
+          storageStatus.textContent = `Could not read saved datasets: ${error.message}. Existing storage will not be overwritten.`;
+        }
+      }
+
+      function dayNumber(date) {
+        const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+        if (!match) return null;
+        const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+        const value = new Date(0);
+        value.setUTCHours(0, 0, 0, 0);
+        value.setUTCFullYear(year, month - 1, day);
+        return value.getUTCFullYear() === year && value.getUTCMonth() === month - 1 && value.getUTCDate() === day
+          ? value.getTime() / 86400000 : null;
+      }
+
+      function localDate(date) {
+        return `${date.getFullYear().toString().padStart(4, '0')}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+      }
+
+      function ageText(dataset) {
+        const install = dayNumber(dataset.meta.stringInstallDate);
+        if (install === null) return 'String age: enter install date';
+        const recorded = dataset.recordedAt ? new Date(dataset.recordedAt) : null;
+        if (recorded && !Number.isFinite(recorded.getTime())) return 'String age: invalid recording date';
+        const end = dataset.recordedAt && dayNumber(dataset.recordedAt) !== null
+          ? dayNumber(dataset.recordedAt) : dayNumber(localDate(recorded || new Date()));
+        const days = end - install;
+        if (days < 0) return `String age: install date is ${-days} days after ${recorded ? 'recording' : 'today'}`;
+        return `String age: ${days} ${days === 1 ? 'day' : 'days'}${recorded ? ' at recording' : ' as of today'}`;
+      }
+
+      function element(tag, className, text) {
+        const node = document.createElement(tag);
+        if (className) node.className = className;
+        if (text !== undefined) node.textContent = text;
+        return node;
+      }
+
+      function field(parent, labelText, type, value, onInput) {
+        const group = element('div', 'group');
+        const label = element('label', '', labelText);
+        const input = document.createElement(type === 'textarea' ? 'textarea' : 'input');
+        if (type !== 'textarea') input.type = type;
+        input.value = value;
+        label.append(input);
+        group.append(label);
+        parent.append(group);
+        input.addEventListener('input', () => onInput(input.value));
+        return group;
+      }
+
+      async function compressImage(file) {
+        if (!file.type.startsWith('image/')) throw new Error(`${file.name || 'Clipboard item'} is not an image.`);
+        const url = URL.createObjectURL(file);
+        try {
+          const image = new Image();
+          await new Promise((resolve, reject) => {
+            image.onload = resolve;
+            image.onerror = () => reject(new Error(`Could not decode ${file.name || 'clipboard image'}.`));
+            image.src = url;
+          });
+          if (!image.naturalWidth || !image.naturalHeight) throw new Error('Image has no dimensions.');
+          const scale = Math.min(1, 720 / Math.max(image.naturalWidth, image.naturalHeight));
+          const canvas = document.createElement('canvas');
+          canvas.width = Math.max(1, Math.round(image.naturalWidth * scale));
+          canvas.height = Math.max(1, Math.round(image.naturalHeight * scale));
+          const context = canvas.getContext('2d');
+          if (!context) throw new Error('Image compression is unavailable in this browser.');
+          context.fillStyle = '#fff';
+          context.fillRect(0, 0, canvas.width, canvas.height);
+          context.drawImage(image, 0, 0, canvas.width, canvas.height);
+          const dataUrl = canvas.toDataURL('image/jpeg', 0.8);
+          if (!dataUrl.startsWith('data:image/jpeg;base64,')) throw new Error('JPEG encoding failed.');
+          return dataUrl;
+        } finally {
+          URL.revokeObjectURL(url);
+        }
+      }
+
+      async function addPhotos(dataset, files, gallery) {
+        for (const file of files) {
+          try {
+            const dataUrl = await compressImage(file);
+            if (!datasets.includes(dataset)) return;
+            dataset.meta.photos.push({ id: id(), caption: '', dataUrl, addedAt: new Date().toISOString() });
+            persist();
+            if (gallery.isConnected) renderGallery(dataset, gallery);
+            else render();
+          } catch (error) {
+            storageStatus.textContent = `Could not add photo: ${error.message}`;
+            alert(storageStatus.textContent);
+          }
+        }
+      }
+
+      function renderGallery(dataset, gallery) {
+        gallery.replaceChildren();
+        for (const photo of dataset.meta.photos) {
+          const item = element('div', 'photo-item');
+          const image = document.createElement('img');
+          image.src = photo.dataUrl;
+          image.alt = photo.caption || 'Inspection photo';
+          const actions = element('div', 'photo-actions');
+          const open = element('button', '', 'Enlarge');
+          open.type = 'button';
+          open.addEventListener('click', () => {
+            $('previewImage').src = photo.dataUrl;
+            $('previewImage').alt = photo.caption || 'Inspection photo';
+            $('previewCaption').textContent = photo.caption;
+            $('photoPreview').showModal();
+          });
+          const remove = element('button', '', '×');
+          remove.type = 'button';
+          remove.setAttribute('aria-label', 'Delete photo');
+          remove.addEventListener('click', () => {
+            dataset.meta.photos = dataset.meta.photos.filter(item => item !== photo);
+            persist();
+            renderGallery(dataset, gallery);
+          });
+          const caption = document.createElement('input');
+          caption.type = 'text';
+          caption.placeholder = 'Optional caption';
+          caption.setAttribute('aria-label', 'Photo caption');
+          caption.value = photo.caption;
+          caption.addEventListener('change', () => {
+            photo.caption = caption.value;
+            image.alt = photo.caption || 'Inspection photo';
+            persist();
+          });
+          image.addEventListener('click', () => open.click());
+          actions.append(open, remove);
+          item.append(image, caption, actions);
+          gallery.append(item);
+        }
+      }
+
+      function render() {
+        list.replaceChildren();
+        if (!datasets.length) {
+          list.append(element('div', 'hint', 'No saved datasets yet.'));
+          return;
+        }
+        for (const dataset of datasets) {
+          const card = element('article', 'dataset-card');
+          card.tabIndex = 0;
+          const heading = element('h3', '', dataset.name || 'Dataset');
+          const summary = element('div', 'hint', `${Array.isArray(dataset.takes) ? dataset.takes.length : 0} take(s) · Saved ${dataset.createdAt && Number.isFinite(Date.parse(dataset.createdAt)) ? new Date(dataset.createdAt).toLocaleString() : 'date unknown'}`);
+          const drawer = element('details', 'dataset-meta-drawer');
+          drawer.append(element('summary', '', 'String metadata & photo inspection'));
+          const fields = element('div', 'dataset-fields');
+          field(fields, 'String Brand / Tension', 'text', dataset.meta.stringBrand, value => { dataset.meta.stringBrand = value; persist(); });
+          const dateGroup = field(fields, 'String Install Date', 'date', dataset.meta.stringInstallDate, value => {
+            dataset.meta.stringInstallDate = value; age.textContent = ageText(dataset); persist();
+          });
+          const age = element('span', 'age-badge', ageText(dataset));
+          dateGroup.append(age);
+          field(fields, 'String Notes', 'textarea', dataset.meta.stringNotes, value => { dataset.meta.stringNotes = value; persist(); });
+          field(fields, 'Saddle / Setup Notes', 'text', dataset.meta.saddleNotes, value => { dataset.meta.saddleNotes = value; persist(); });
+          const recordingValue = dataset.recordedAt && dayNumber(dataset.recordedAt) !== null
+            ? dataset.recordedAt
+            : dataset.recordedAt && Number.isFinite(Date.parse(dataset.recordedAt)) ? localDate(new Date(dataset.recordedAt)) : '';
+          field(fields, 'Recording Date (if known)', 'date', recordingValue, value => {
+            dataset.recordedAt = value ? new Date(`${value}T12:00:00`).toISOString() : null;
+            age.textContent = ageText(dataset); persist();
+          });
+          const zone = element('div', 'photo-zone');
+          zone.tabIndex = 0;
+          zone.append(element('div', 'hint', 'Focus this card or photo zone and paste an image, or choose images to upload.'));
+          const upload = document.createElement('input');
+          upload.type = 'file';
+          upload.accept = 'image/*';
+          upload.multiple = true;
+          upload.setAttribute('aria-label', 'Upload inspection photos');
+          const gallery = element('div', 'photo-gallery');
+          upload.addEventListener('change', () => {
+            const files = Array.from(upload.files);
+            upload.value = '';
+            addPhotos(dataset, files, gallery);
+          });
+          card.addEventListener('paste', event => {
+            const files = Array.from(event.clipboardData ? event.clipboardData.items : [])
+              .filter(item => item.kind === 'file' && item.type.startsWith('image/'))
+              .map(item => item.getAsFile()).filter(Boolean);
+            if (files.length) { event.preventDefault(); addPhotos(dataset, files, gallery); }
+          });
+          zone.append(upload, gallery);
+          renderGallery(dataset, gallery);
+          drawer.append(fields, zone);
+          const remove = element('button', '', 'Delete dataset');
+          remove.type = 'button';
+          remove.addEventListener('click', () => {
+            if (!confirm('Delete this saved dataset and its photos?')) return;
+            datasets = datasets.filter(item => item !== dataset);
+            persist();
+            render();
+          });
+          card.append(heading, summary, drawer, remove);
+          list.append(card);
+        }
+      }
+
+      function saveDataset(slot) {
+        if (!takes[slot].length) {
+          setStatus(`Setup ${slot} has no takes to save.`, true);
+          return;
+        }
+        const latest = datasets.reduce((best, item) =>
+          !best || (Date.parse(item.createdAt) || 0) >= (Date.parse(best.createdAt) || 0) ? item : best, null);
+        const meta = latest ? latest.meta : {};
+        datasets.push(normalizeDataset({
+          id: id(), name: `Setup ${slot}`, createdAt: new Date().toISOString(), recordedAt: recordedAt[slot],
+          takes: takes[slot].map(take => ({ points: Array.from(take), sourceFile: take.sourceFile || '', excluded: Boolean(take.excluded) })),
+          settings: { note: $('noteSelect').value, a4Ref: $('a4Ref').value, captureDuration: captureSeconds(),
+            windowStart: integrationWindow.start, windowEnd: integrationWindow.end },
+          meta: { stringBrand: meta.stringBrand || '', stringInstallDate: meta.stringInstallDate || '', stringNotes: '', saddleNotes: '', photos: [] }
+        }));
+        persist();
+        render();
+      }
+
+      $('saveDatasetA').addEventListener('click', () => saveDataset('A'));
+      $('saveDatasetB').addEventListener('click', () => saveDataset('B'));
+      $('closePhotoPreview').addEventListener('click', () => $('photoPreview').close());
+      $('exportDatasets').addEventListener('click', () => {
+        const url = URL.createObjectURL(new Blob([JSON.stringify({ version: 1, datasets }, null, 2)], { type: 'application/json' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'guitar-datasets.json';
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      });
+      $('importDatasets').addEventListener('change', async event => {
+        const file = event.target.files && event.target.files[0];
+        event.target.value = '';
+        if (!file) return;
+        try {
+          const parsed = JSON.parse(await file.text());
+          const values = Array.isArray(parsed) ? parsed : parsed && parsed.datasets;
+          if (!Array.isArray(values)) throw new Error('Expected a dataset array or an object containing datasets.');
+          const imported = values.map(normalizeDataset);
+          const ids = new Set(datasets.map(item => item.id));
+          for (const dataset of imported) {
+            if (ids.has(dataset.id)) dataset.id = id();
+            ids.add(dataset.id);
+          }
+          datasets.push(...imported);
+          persist();
+          render();
+        } catch (error) {
+          storageStatus.textContent = `Could not import datasets: ${error.message}`;
+          alert(storageStatus.textContent);
+        }
+      });
+      readStored();
+      render();
+    })();
+  </script>
+  <script>
+    'use strict';
+    (() => {
+      const $ = id => document.getElementById(id);
+      const F_MIN = 50, F_MAX = 10000, DB_MIN = -90, DB_MAX = 0, FLOOR = -120;
+      const FREQ_GRID = [60, 80, 100, 150, 200, 300, 400, 500, 800, 1000, 2000, 3000, 5000, 8000, 10000];
+      const PAD = { l: 40, r: 8, t: 8, b: 22 };
+      const NOTES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+      const canvas = $('spectrum'), ctx = canvas.getContext('2d');
+      const tCanvas = $('spectrumTimeline'), tctx = tCanvas.getContext('2d');
+      const logSpan = Math.log(F_MAX / F_MIN);
+
+      const s = {
+        analyser: null, micStream: null, micSource: null,
+        live: false, peakOn: true,
+        wav: null, peaksCache: null, playSource: null, playing: false,
+        playStart: 0, playOffset: 0, scrubbing: false,
+        staticData: null, staticFft: 0,
+        cur: null, peaks: null, lastTime: 0,
+        hover: null, curve: null, geom: null
+      };
+
+      const ac = () => {
+        if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+        return audioContext;
+      };
+      const fftSize = () => Number($('specFft').value);
+      const xOf = (f, w) => PAD.l + Math.log(f / F_MIN) / logSpan * w;
+      const fOf = (x, w) => F_MIN * Math.exp((x - PAD.l) / w * logSpan);
+      const yOf = (db, h) => PAD.t + (DB_MAX - Math.min(DB_MAX, Math.max(DB_MIN, db))) / (DB_MAX - DB_MIN) * h;
+
+      function ensureAnalyser() {
+        const context = ac();
+        if (!s.analyser) {
+          s.analyser = context.createAnalyser();
+          s.analyser.minDecibels = FLOOR;
+          s.analyser.maxDecibels = 0;
+        }
+        s.analyser.fftSize = fftSize();
+        s.analyser.smoothingTimeConstant = Number($('specSmooth').value);
+        return s.analyser;
+      }
+
+      function resetBuffers() {
+        const bins = fftSize() / 2;
+        s.cur = new Float32Array(bins).fill(FLOOR);
+        s.peaks = new Float32Array(bins).fill(FLOOR);
+        s.staticData = null;
+        computeStaticSlice();
+      }
+
+      // ---- FFT (radix-2) for the static Hann-windowed slice ----
+      function fft(re, im) {
+        const n = re.length;
+        for (let i = 1, j = 0; i < n; i++) {
+          let bit = n >> 1;
+          for (; j & bit; bit >>= 1) j ^= bit;
+          j ^= bit;
+          if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+        }
+        for (let len = 2; len <= n; len <<= 1) {
+          const ang = -2 * Math.PI / len, wr = Math.cos(ang), wi = Math.sin(ang);
+          for (let i = 0; i < n; i += len) {
+            let cr = 1, ci = 0;
+            for (let k = 0; k < len / 2; k++) {
+              const a = i + k, b = a + len / 2;
+              const tr = re[b] * cr - im[b] * ci, ti = re[b] * ci + im[b] * cr;
+              re[b] = re[a] - tr; im[b] = im[a] - ti;
+              re[a] += tr; im[a] += ti;
+              const nr = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = nr;
+            }
+          }
+        }
+      }
+
+      function computeStaticSlice() {
+        if (!s.wav) { s.staticData = null; return; }
+        const n = fftSize();
+        const { decoded } = s.wav;
+        const center = Math.floor(s.playOffset * decoded.sampleRate);
+        const start = center - n / 2;
+        const re = new Float64Array(n), im = new Float64Array(n);
+        const channels = decoded.numberOfChannels;
+        let windowSum = 0;
+        for (let i = 0; i < n; i++) {
+          const w = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / n);
+          windowSum += w;
+          const idx = start + i;
+          if (idx < 0 || idx >= decoded.length) continue;
+          let v = 0;
+          for (let c = 0; c < channels; c++) v += decoded.getChannelData(c)[idx];
+          re[i] = v / channels * w;
+        }
+        fft(re, im);
+        const out = new Float32Array(n / 2);
+        for (let k = 0; k < out.length; k++) {
+          const mag = 2 * Math.hypot(re[k], im[k]) / windowSum;
+          out[k] = Math.max(FLOOR, 20 * Math.log10(mag + 1e-12));
+        }
+        s.staticData = out;
+        s.staticFft = n;
+      }
+
+      // ---- Sources ----
+      async function setMic(on) {
+        if (on) {
+          stopPlayback();
+          if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('Microphone input requires a supported browser and a secure context (HTTPS or localhost).');
+          }
+          const context = ac();
+          if (context.state === 'suspended') await context.resume();
+          const deviceId = $('micSelect').value;
+          s.micStream = await navigator.mediaDevices.getUserMedia({
+            audio: {
+              deviceId: deviceId ? { exact: deviceId } : undefined,
+              echoCancellation: false, noiseSuppression: false, autoGainControl: false
+            }
+          });
+          s.micSource = context.createMediaStreamSource(s.micStream);
+          s.micSource.connect(ensureAnalyser());
+          s.live = true;
+        } else {
+          if (s.micSource) s.micSource.disconnect();
+          if (s.micStream) s.micStream.getTracks().forEach(t => t.stop());
+          s.micSource = s.micStream = null;
+          s.live = false;
+        }
+        const button = $('specMic');
+        button.textContent = `Live Mic: ${s.live ? 'On' : 'Off'}`;
+        button.classList.toggle('on', s.live);
+        button.setAttribute('aria-pressed', String(s.live));
+      }
+
+      function startPlayback() {
+        if (!s.wav) return;
+        if (s.live) setMic(false);
+        const context = ac();
+        if (context.state === 'suspended') context.resume();
+        stopSource();
+        if (s.playOffset >= s.wav.decoded.duration - 0.01) s.playOffset = 0;
+        const analyser = ensureAnalyser();
+        const source = context.createBufferSource();
+        source.buffer = s.wav.decoded;
+        source.connect(analyser);
+        analyser.connect(context.destination);
+        source.onended = () => {
+          if (s.playSource !== source) return;
+          s.playSource = null;
+          s.playing = false;
+          s.playOffset = s.wav.decoded.duration;
+          analyser.disconnect();
+          computeStaticSlice();
+          syncPlayButton();
+        };
+        source.start(0, s.playOffset);
+        s.playSource = source;
+        s.playStart = context.currentTime - s.playOffset;
+        s.playing = true;
+        syncPlayButton();
+      }
+
+      function stopSource() {
+        const source = s.playSource;
+        s.playSource = null;
+        if (source) {
+          source.onended = null;
+          try { source.stop(); } catch (e) { /* already stopped */ }
+          source.disconnect();
+        }
+        if (s.analyser) { try { s.analyser.disconnect(); } catch (e) { /* not connected */ } }
+      }
+
+      function stopPlayback() {
+        if (s.playing) s.playOffset = Math.min(ac().currentTime - s.playStart, s.wav.decoded.duration);
+        stopSource();
+        s.playing = false;
+        computeStaticSlice();
+        syncPlayButton();
+      }
+
+      function syncPlayButton() {
+        $('specPlay').disabled = !s.wav;
+        $('specPlay').textContent = s.playing ? '⏸ Pause' : '▶ Play take';
+      }
+
+      function seekTo(time) {
+        const duration = s.wav.decoded.duration;
+        s.playOffset = Math.min(duration, Math.max(0, time));
+        if (s.playing) startPlayback();
+        else computeStaticSlice();
+      }
+
+      // ---- Timeline ----
+      function sizeCanvas(c, g) {
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.max(1, Math.round(c.clientWidth * dpr)), h = Math.max(1, Math.round(c.clientHeight * dpr));
+        if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+        g.setTransform(dpr, 0, 0, dpr, 0, 0);
+        return { w: c.clientWidth, h: c.clientHeight };
+      }
+
+      function drawTimeline() {
+        const { w, h } = sizeCanvas(tCanvas, tctx);
+        tctx.clearRect(0, 0, w, h);
+        if (!s.wav) {
+          tctx.fillStyle = '#8b949e';
+          tctx.font = '12px system-ui, sans-serif';
+          tctx.fillText('Load a WAV file to inspect its spectrum along the timeline', 10, h / 2 + 4);
+          return;
+        }
+        const { decoded } = s.wav;
+        if (!s.peaksCache || s.peaksCache.w !== w) {
+          const data = decoded.getChannelData(0);
+          const mins = new Float32Array(w), maxs = new Float32Array(w);
+          const step = data.length / w;
+          for (let x = 0; x < w; x++) {
+            let lo = 0, hi = 0;
+            const from = Math.floor(x * step), to = Math.min(data.length, Math.floor((x + 1) * step));
+            const stride = Math.max(1, Math.floor((to - from) / 64));
+            for (let i = from; i < to; i += stride) { if (data[i] < lo) lo = data[i]; if (data[i] > hi) hi = data[i]; }
+            mins[x] = lo; maxs[x] = hi;
+          }
+          s.peaksCache = { w, mins, maxs };
+        }
+        tctx.fillStyle = '#2a8f87';
+        for (let x = 0; x < w; x++) {
+          const y1 = h / 2 - s.peaksCache.maxs[x] * h / 2, y2 = h / 2 - s.peaksCache.mins[x] * h / 2;
+          tctx.fillRect(x, y1, 1, Math.max(1, y2 - y1));
+        }
+        tctx.fillStyle = '#e3b341';
+        for (const marker of s.wav.markers || []) tctx.fillRect(marker.time / decoded.duration * w, 0, 1, h);
+        const pos = s.playing ? Math.min(ac().currentTime - s.playStart, decoded.duration) : s.playOffset;
+        const px = pos / decoded.duration * w;
+        tctx.fillStyle = '#e6edf3';
+        tctx.fillRect(px - 0.5, 0, 1.5, h);
+        tctx.fillStyle = '#8b949e';
+        tctx.font = '11px system-ui, sans-serif';
+        tctx.fillText(`${pos.toFixed(2)} s / ${decoded.duration.toFixed(2)} s`, 6, 12);
+      }
+
+      function timelineTime(event) {
+        const rect = tCanvas.getBoundingClientRect();
+        return Math.min(1, Math.max(0, (event.clientX - rect.left) / rect.width)) * s.wav.decoded.duration;
+      }
+      tCanvas.addEventListener('pointerdown', event => {
+        if (!s.wav) return;
+        s.scrubbing = true;
+        tCanvas.setPointerCapture(event.pointerId);
+        seekTo(timelineTime(event));
+      });
+      tCanvas.addEventListener('pointermove', event => { if (s.scrubbing && s.wav) seekTo(timelineTime(event)); });
+      const endScrub = () => { s.scrubbing = false; };
+      tCanvas.addEventListener('pointerup', endScrub);
+      tCanvas.addEventListener('pointercancel', endScrub);
+
+      // ---- Spectrum drawing ----
+      function sampleAt(data, sr, n, f0, f1) {
+        const binHz = sr / n;
+        const lo = f0 / binHz, hi = f1 / binHz;
+        const last = data.length - 1;
+        if (hi - lo > 1) {
+          let m = FLOOR;
+          for (let k = Math.max(0, Math.ceil(lo)); k <= Math.min(last, Math.floor(hi)); k++) if (data[k] > m) m = data[k];
+          return m;
+        }
+        const pos = Math.min(last, Math.max(0, (lo + hi) / 2));
+        const i = Math.floor(pos), t = pos - i;
+        return data[i] * (1 - t) + data[Math.min(last, i + 1)] * t;
+      }
+
+      function buildCurve(data, sr, n, w) {
+        const cols = Math.floor(w);
+        const out = new Float32Array(cols + 1);
+        for (let i = 0; i <= cols; i++) {
+          out[i] = sampleAt(data, sr, n, fOf(PAD.l + i - 0.5, w), fOf(PAD.l + i + 0.5, w));
+        }
+        return out;
+      }
+
+      function nearestNote(f, a4) {
+        const midiExact = 69 + 12 * Math.log2(f / a4);
+        const midi = Math.round(midiExact);
+        const cents = (midiExact - midi) * 100;
+        return `${NOTES[((midi % 12) + 12) % 12]}${Math.floor(midi / 12) - 1} ${cents >= 0 ? '+' : '−'}${Math.abs(cents).toFixed(1)}¢`;
+      }
+
+      function pathCurve(curve, h, w) {
+        ctx.beginPath();
+        for (let i = 0; i < curve.length; i++) {
+          const x = PAD.l + i, y = yOf(curve[i], h);
+          if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+        }
+      }
+
+      function drawSpectrum() {
+        const { w: cw, h: ch } = sizeCanvas(canvas, ctx);
+        if (cw <= PAD.l + PAD.r || ch <= PAD.t + PAD.b) return;
+        const w = cw - PAD.l - PAD.r, h = ch - PAD.t - PAD.b;
+        s.geom = { w, h };
+        ctx.clearRect(0, 0, cw, ch);
+        ctx.font = '11px system-ui, sans-serif';
+        ctx.lineWidth = 1;
+
+        for (let db = DB_MIN; db <= DB_MAX; db += 15) {
+          const y = Math.round(yOf(db, h)) + 0.5;
+          ctx.strokeStyle = '#232a33';
+          ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(PAD.l + w, y); ctx.stroke();
+          ctx.fillStyle = '#8b949e'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+          ctx.fillText(String(db), PAD.l - 5, Math.min(ch - PAD.b - 5, Math.max(PAD.t + 5, y)));
+        }
+        ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        for (const f of FREQ_GRID) {
+          const x = Math.round(xOf(f, w)) + 0.5;
+          ctx.strokeStyle = '#232a33';
+          ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + h); ctx.stroke();
+          ctx.fillStyle = '#8b949e';
+          ctx.fillText(f >= 1000 ? `${f / 1000}k` : String(f), x, PAD.t + h + 5);
+        }
+
+        const sr = audioContext ? audioContext.sampleRate : 48000;
+        const showStatic = !s.live && !s.playing && s.staticData;
+        const data = showStatic ? s.staticData : s.cur;
+        const n = showStatic ? s.staticFft : fftSize();
+        const curve = buildCurve(data, sr, n, w);
+        s.curve = curve;
+
+        // Target note reference markers
+        const hasSignal = curve.some(v => v > DB_MIN);
+        let f0 = Number($('noteSelect').value) * (Number($('a4Ref').value) || 440) / 440;
+        if ($('noteSelect').value === 'auto') {
+          f0 = 0;
+          let best = DB_MIN;
+          for (let k = Math.ceil(60 / (sr / n)); k < Math.min(data.length, 1200 / (sr / n)); k++) if (data[k] > best) { best = data[k]; f0 = k * sr / n; }
+          if (!hasSignal) f0 = 0;
+        }
+        if (f0 > 0) {
+          ctx.setLineDash([5, 4]);
+          ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+          for (let m = 1; m <= 5; m++) {
+            const f = f0 * m;
+            if (f < F_MIN || f > F_MAX) continue;
+            const x = Math.round(xOf(f, w)) + 0.5;
+            ctx.strokeStyle = m === 1 ? 'rgba(248,81,73,.9)' : 'rgba(248,81,73,.5)';
+            ctx.beginPath(); ctx.moveTo(x, PAD.t); ctx.lineTo(x, PAD.t + h); ctx.stroke();
+            ctx.fillStyle = 'rgba(248,81,73,.95)';
+            ctx.fillText(m === 1 ? 'f₀' : `${m}f₀`, x + 3, PAD.t + 2);
+          }
+          ctx.setLineDash([]);
+        }
+
+        // Filled spectrum
+        ctx.save();
+        ctx.beginPath(); ctx.rect(PAD.l, PAD.t, w, h); ctx.clip();
+        pathCurve(curve, h, w);
+        const grad = ctx.createLinearGradient(0, PAD.t, 0, PAD.t + h);
+        grad.addColorStop(0, 'rgba(45,212,191,.75)');
+        grad.addColorStop(1, 'rgba(14,116,144,.08)');
+        ctx.lineTo(PAD.l + curve.length - 1, PAD.t + h); ctx.lineTo(PAD.l, PAD.t + h); ctx.closePath();
+        ctx.fillStyle = grad; ctx.fill();
+        pathCurve(curve, h, w);
+        ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 1.5; ctx.stroke();
+
+        if (s.peakOn) {
+          const pk = buildCurve(s.peaks, sr, fftSize(), w);
+          pathCurve(pk, h, w);
+          ctx.strokeStyle = 'rgba(245,176,65,.9)'; ctx.lineWidth = 1; ctx.stroke();
+        }
+        ctx.restore();
+
+        // Hover crosshair + HUD
+        if (s.hover) {
+          const i = Math.min(curve.length - 1, Math.max(0, Math.round(s.hover.x - PAD.l)));
+          const x = PAD.l + i, f = fOf(x, w), db = curve[i];
+          ctx.strokeStyle = 'rgba(230,237,243,.45)'; ctx.lineWidth = 1;
+          ctx.beginPath(); ctx.moveTo(x + 0.5, PAD.t); ctx.lineTo(x + 0.5, PAD.t + h); ctx.moveTo(PAD.l, s.hover.y + 0.5); ctx.lineTo(PAD.l + w, s.hover.y + 0.5); ctx.stroke();
+          const ampText = db <= DB_MIN ? '< −90 dB' : `${db.toFixed(1)} dB`;
+          const lines = [`${f.toFixed(1)} Hz`, nearestNote(f, Number($('a4Ref').value) || 440), ampText];
+          ctx.font = '12px system-ui, sans-serif';
+          const bw = Math.max(...lines.map(t => ctx.measureText(t).width)) + 16, bh = 52;
+          const bx = PAD.l + w - bw - 6, by = PAD.t + 6;
+          ctx.fillStyle = 'rgba(13,17,23,.88)'; ctx.strokeStyle = '#2c323b';
+          ctx.fillRect(bx, by, bw, bh); ctx.strokeRect(bx + 0.5, by + 0.5, bw, bh);
+          ctx.fillStyle = '#e6edf3'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          lines.forEach((t, k) => ctx.fillText(t, bx + 8, by + 10 + k * 16));
+        }
+      }
+
+      function frame(now) {
+        const dt = Math.min(0.25, (now - s.lastTime) / 1000 || 0);
+        s.lastTime = now;
+        if (s.wav !== loadedWav && (loadedWav || s.wav)) loadWav(loadedWav);
+        if (s.analyser && (s.live || s.playing)) {
+          s.analyser.getFloatFrequencyData(s.cur);
+          for (let k = 0; k < s.cur.length; k++) if (!(s.cur[k] > FLOOR)) s.cur[k] = FLOOR;
+        } else if (s.cur) {
+          s.cur.fill(FLOOR);
+        }
+        if (s.peakOn && s.cur) {
+          const source = (s.live || s.playing) ? s.cur : (s.staticData && s.staticFft === s.peaks.length * 2 ? s.staticData : null);
+          if (source) {
+            const decay = Number($('specDecay').value) * dt;
+            for (let k = 0; k < s.peaks.length; k++) s.peaks[k] = Math.max(source[k], s.peaks[k] - decay);
+          }
+        }
+        drawSpectrum();
+        drawTimeline();
+        requestAnimationFrame(frame);
+      }
+
+      function loadWav(wav) {
+        if (s.playing) stopSource();
+        s.playing = false;
+        s.wav = wav || null;
+        s.peaksCache = null;
+        s.playOffset = 0;
+        computeStaticSlice();
+        syncPlayButton();
+      }
+
+      // ---- Controls ----
+      $('specMic').addEventListener('click', () => {
+        setMic(!s.live).catch(error => {
+          const status = $('status');
+          status.textContent = `Spectrum mic failed: ${error.message}`;
+          status.classList.add('error');
+        });
+      });
+      $('specFft').addEventListener('change', () => {
+        if (s.analyser) s.analyser.fftSize = fftSize();
+        resetBuffers();
+      });
+      $('specSmooth').addEventListener('input', () => {
+        const value = Number($('specSmooth').value);
+        $('specSmoothVal').textContent = value.toFixed(2);
+        if (s.analyser) s.analyser.smoothingTimeConstant = value;
+      });
+      $('specPeakOn').addEventListener('click', () => {
+        s.peakOn = !s.peakOn;
+        $('specPeakOn').textContent = `Peak Hold: ${s.peakOn ? 'On' : 'Off'}`;
+        $('specPeakOn').classList.toggle('on', s.peakOn);
+        $('specPeakOn').setAttribute('aria-pressed', String(s.peakOn));
+        if (!s.peakOn) s.peaks.fill(FLOOR);
+      });
+      $('specReset').addEventListener('click', () => s.peaks.fill(FLOOR));
+      $('specPlay').addEventListener('click', () => { if (s.playing) stopPlayback(); else startPlayback(); });
+      canvas.addEventListener('mousemove', event => {
+        const rect = canvas.getBoundingClientRect();
+        const x = event.clientX - rect.left, y = event.clientY - rect.top;
+        s.hover = x >= PAD.l && x <= rect.width - PAD.r && y >= PAD.t && y <= rect.height - PAD.b ? { x, y } : null;
+      });
+      canvas.addEventListener('mouseleave', () => { s.hover = null; });
+
+      resetBuffers();
+      requestAnimationFrame(frame);
+    })();
+  </script>
+  <script>
+    'use strict';
+    (() => {
+      const byId = name => document.getElementById(name);
+      const slotNames = ['E6_Open', 'E6_12th', 'A5_Open', 'A5_12th', 'D4_Open', 'D4_12th',
+        'G3_Open', 'G3_12th', 'B2_Open', 'B2_12th', 'E1_Open', 'E1_12th'];
+      const tabNames = ['Summary_Psi', ...slotNames];
+      const metricFields = [
+        ['frequency', 'Frequency (Hz)'], ['cents', 'Fundamental cents drift'], ['octaveError', '12th-fret octave error'],
+        ['harmonic2', '2nd harmonic deviation (¢)'], ['harmonic3', '3rd harmonic deviation (¢)'],
+        ['rms', 'RMS'], ['sustain', 'Sustain (dB)'], ['decayRate', 'Decay rate (dB/s)'],
+        ['brightness', 'Brightness'], ['tauE', 'τE (s)'], ['hRatio', 'hRatio']
+      ];
+      const workbookStorageKey = 'guitarAnalyzerPsiWorkbookV1';
+      const palette = ['#41d9cb', '#58a6ff', '#e3b341', '#f778ba', '#a371f7', '#3fb950', '#ff7b72'];
+      const dialog = byId('waveWorkbook');
+      const canvas = byId('waveCanvas');
+      const ctx = canvas.getContext('2d');
+      const defaultWeights = { fundamental: 1, octave: 1, harmonics: 1, consistency: 1, tau: 0.5, h: 0.5, kmin: 2, kmax: 14 };
+      const Workbook = { studies: [], activeStudyId: null, baselineStudyId: null, activeSlot: slotNames[0], overlays: [], weights: { ...defaultWeights }, targetReplicates: 10 };
+      const workbook = Workbook;
+      let activeTab = 'Summary_Psi';
+      const uid = () => window.crypto && crypto.randomUUID ? crypto.randomUUID() :
+        `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+      const emptyTabs = () => Object.fromEntries(slotNames.map(name => [name, []]));
+      const freshStudy = name => ({
+        id: uid(), metadata: { saddleName: name || '', guitarModel: '', stringBrand: '', date: new Date().toISOString().slice(0, 10), notes: '' },
+        isBaseline: false, tabs: emptyTabs(), createdAt: new Date().toISOString()
+      });
+      const currentStudy = () => workbook.studies.find(study => study.id === workbook.activeStudyId) || null;
+      const targetCount = () => Math.max(1, Math.min(100, Number(byId('waveTargetReplicates').value) || 10));
+      const finite = value => typeof value === 'number' && Number.isFinite(value) ? value : null;
+      const esc = value => String(value == null ? '' : value).replace(/[&<>"']/g, ch =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[ch]);
+
+      function normalizeWorkbook(raw) {
+        if (!raw || typeof raw !== 'object' || !Array.isArray(raw.studies)) throw new Error('Workbook backup needs a studies array.');
+        const studies = raw.studies.map(source => {
+          if (!source || typeof source !== 'object') throw new Error('Invalid saddle study.');
+          const study = freshStudy();
+          study.id = typeof source.id === 'string' && source.id ? source.id : study.id;
+          study.metadata = { ...study.metadata, ...(source.metadata && typeof source.metadata === 'object' ? source.metadata : {}) };
+          for (const key of ['saddleName', 'guitarModel', 'stringBrand', 'date', 'notes']) {
+            if (typeof study.metadata[key] !== 'string') study.metadata[key] = '';
+          }
+          study.isBaseline = Boolean(source.isBaseline);
+          study.createdAt = typeof source.createdAt === 'string' ? source.createdAt : study.createdAt;
+          for (const slot of slotNames) {
+            const rows = source.tabs && Array.isArray(source.tabs[slot]) ? source.tabs[slot] : [];
+            study.tabs[slot] = rows.map(row => {
+              const metrics = {};
+              for (const [field] of metricFields) metrics[field] = finite(row && row.metrics && row.metrics[field]);
+              return { id: typeof row.id === 'string' ? row.id : uid(), include: row.include !== false, metrics,
+                source: typeof row.source === 'string' ? row.source : '' };
+            });
+          }
+          return study;
+        });
+        const ids = new Set();
+        for (const study of studies) {
+          if (ids.has(study.id)) study.id = uid();
+          ids.add(study.id);
+        }
+        return {
+          studies,
+          activeStudyId: studies.some(study => study.id === raw.activeStudyId) ? raw.activeStudyId : (studies[0] && studies[0].id) || null,
+          baselineStudyId: studies.some(study => study.id === raw.baselineStudyId) ? raw.baselineStudyId : null,
+          activeSlot: slotNames.includes(raw.activeSlot) ? raw.activeSlot : slotNames[0],
+          overlays: Array.isArray(raw.overlays) ? raw.overlays.filter(value => studies.some(study => study.id === value)) : [],
+          weights: Object.fromEntries(Object.keys(defaultWeights).map(key => [key,
+            Number.isFinite(Number(raw.weights && raw.weights[key])) ? Number(raw.weights[key]) : defaultWeights[key]])),
+          targetReplicates: Math.max(1, Math.min(100, Number(raw.targetReplicates) || 10))
+        };
+      }
+
+      function persistWorkbook(showAlert) {
+        try {
+          localStorage.setItem(workbookStorageKey, JSON.stringify(workbook));
+          return true;
+        } catch (error) {
+          const message = error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED'
+            ? 'Workbook storage is full or near capacity. Export a JSON backup and remove old studies or rows.'
+            : `Could not save workbook: ${error.message}`;
+          if (showAlert) alert(message);
+          return false;
+        }
+      }
+
+      function loadWorkbook() {
+        try {
+          const stored = localStorage.getItem(workbookStorageKey);
+          if (stored) Object.assign(workbook, normalizeWorkbook(JSON.parse(stored)));
+        } catch (error) {
+          console.error('Workbook could not be loaded:', error);
+          alert(`Workbook could not be loaded: ${error.message}`);
+        }
+        if (!workbook.studies.length) workbook.studies.push(freshStudy('Saddle Study 1'));
+        if (!workbook.activeStudyId || !currentStudy()) workbook.activeStudyId = workbook.studies[0].id;
+        if (!workbook.overlays.length) workbook.overlays = [workbook.activeStudyId];
+        if (!workbook.baselineStudyId) {
+          const baseline = workbook.studies.find(study => study.isBaseline);
+          if (baseline) workbook.baselineStudyId = baseline.id;
+        }
+        workbook.studies.forEach(study => { study.isBaseline = study.id === workbook.baselineStudyId; });
+        byId('waveTargetReplicates').value = String(workbook.targetReplicates);
+        for (const [key, value] of Object.entries(workbook.weights)) {
+          const input = dialog.querySelector(`[data-weight="${key}"]`);
+          if (input) input.value = String(value);
+        }
+        persistWorkbook(false);
+      }
+
+      function mean(values) {
+        const valid = values.filter(Number.isFinite);
+        return valid.length ? valid.reduce((sum, value) => sum + value, 0) / valid.length : null;
+      }
+      function sd(values) {
+        const valid = values.filter(Number.isFinite);
+        if (valid.length < 2) return valid.length ? 0 : null;
+        const average = mean(valid);
+        return Math.sqrt(valid.reduce((sum, value) => sum + (value - average) ** 2, 0) / (valid.length - 1));
+      }
+      function includedRows(study, slot) {
+        return study && study.tabs[slot] ? study.tabs[slot].filter(row => row.include) : [];
+      }
+      function rowMetric(study, slot, rowIndex, field) {
+        const row = study.tabs[slot] && study.tabs[slot][rowIndex];
+        if (!row) return null;
+        const stored = finite(row.metrics[field]);
+        if (field !== 'octaveError' || !slot.endsWith('_12th') || stored !== null) return stored;
+        const pairedSlot = slotNames[slotNames.indexOf(slot) - 1];
+        const openRow = study.tabs[pairedSlot] && study.tabs[pairedSlot][rowIndex];
+        const openFrequency = openRow && openRow.include ? finite(openRow.metrics.frequency) : null;
+        const fretFrequency = finite(row.metrics.frequency);
+        if (!(openFrequency > 0) || !(fretFrequency > 0)) return null;
+        const error = 1200 * Math.log2(fretFrequency / (2 * openFrequency));
+        return Number.isFinite(error) ? error : null;
+      }
+      function slotStats(study, slot) {
+        const rows = study && study.tabs[slot] ? study.tabs[slot] : [];
+        const result = { n: rows.filter(row => row.include).length, means: {}, sd: {} };
+        for (const [field] of metricFields) {
+          const values = rows.map((row, index) => row.include ? rowMetric(study, slot, index, field) : null).filter(Number.isFinite);
+          result.means[field] = mean(values);
+          result.sd[field] = sd(values);
+        }
+        result.centsSdForScore = result.n === 1 ? 1 : result.sd.cents;
+        return result;
+      }
+      function gaussian(error, tau) {
+        return Number.isFinite(error) ? Math.exp(-(error * error) / (2 * tau * tau)) : null;
+      }
+      function weights() {
+        return workbook.weights;
+      }
+
+      function calculateStudy(study) {
+        const w = weights();
+        const baseline = workbook.studies.find(item => item.id === workbook.baselineStudyId) || null;
+        const isReference = !baseline || baseline.id === study.id || study.isBaseline;
+        const slots = {};
+        const populated = [];
+        for (let i = 0; i < slotNames.length; i++) {
+          const slot = slotNames[i], stats = slotStats(study, slot);
+          const baseStats = baseline ? slotStats(baseline, slot) : null;
+          if (!stats.n) {
+            slots[slot] = { ...stats, Q: null, eta: 1 };
+            continue;
+          }
+          const scores = [];
+          const weighted = [];
+          const add = (score, weight) => {
+            if (!Number.isFinite(score)) return;
+            scores.push(score);
+            weighted.push([score, Math.max(0, weight)]);
+          };
+          add(gaussian(stats.means.cents, 5), w.fundamental);
+          if (slot.endsWith('_12th')) add(gaussian(stats.means.octaveError, 5), w.octave);
+          const harmonicErrors = [stats.means.harmonic2, stats.means.harmonic3].filter(Number.isFinite);
+          if (harmonicErrors.length) add(mean(harmonicErrors.map(error => gaussian(error, 8))), w.harmonics);
+          add(gaussian(stats.centsSdForScore, 3), w.consistency);
+          let totalWeight = weighted.reduce((sum, pair) => sum + pair[1], 0);
+          const q = totalWeight > 0
+            ? weighted.reduce((sum, pair) => sum + pair[0] * pair[1], 0) / totalWeight
+            : mean(scores);
+          let eta = 1;
+          if (!isReference && baseline && baseStats && baseStats.n) {
+            const tauRatio = Number.isFinite(stats.means.tauE) && stats.means.tauE > 0 &&
+              Number.isFinite(baseStats.means.tauE) && baseStats.means.tauE > 0
+              ? stats.means.tauE / baseStats.means.tauE : 1;
+            const hRatio = Number.isFinite(stats.means.hRatio) && stats.means.hRatio > 0 &&
+              Number.isFinite(baseStats.means.hRatio) && baseStats.means.hRatio > 0
+              ? stats.means.hRatio / baseStats.means.hRatio : 1;
+            eta = Math.pow(tauRatio, w.tau) * Math.pow(hRatio, w.h);
+            if (!Number.isFinite(eta) || eta <= 0) eta = 1;
+          }
+          slots[slot] = { ...stats, Q: Number.isFinite(q) ? q : 0, eta };
+          populated.push(slot);
+        }
+        const qValues = populated.map(slot => slots[slot].Q);
+        const E = qValues.length ? mean(qValues) : 0;
+        const L = isReference || !populated.length ? 1 : Math.max(1e-6, mean(populated.map(slot => slots[slot].eta)) || 1);
+        const meanGroup = names => mean(names.map(slot => slots[slot].Q).filter(Number.isFinite)) || 0;
+        const bass = meanGroup(slotNames.slice(0, 6).filter((_, index) => index % 2 === 0));
+        const treble = meanGroup(slotNames.slice(6).filter((_, index) => index % 2 === 0));
+        const open = meanGroup(slotNames.filter((_, index) => index % 2 === 0));
+        const twelfth = meanGroup(slotNames.filter((_, index) => index % 2 === 1));
+        const qSd = sd(qValues) || 0;
+        const kMin = Number.isFinite(w.kmin) ? w.kmin : 2;
+        const kMax = Math.max(kMin, Number.isFinite(w.kmax) ? w.kmax : 14);
+        const k = Math.PI * (kMin + (kMax - kMin) * E);
+        const delta = 0.4 * L * (treble - bass);
+        const phi = Math.PI / 2 * (open - twelfth);
+        const sigma = Math.max(1e-9, 0.45 * L * Math.exp(-1.5 * qSd));
+        const psi = x => Math.exp(-((x - delta) ** 2) / (2 * sigma * sigma)) * Math.cos(k * x + phi);
+        const count = 600, step = 2 * L / (count - 1);
+        let energy = 0;
+        for (let i = 0; i < count; i++) {
+          const value = psi(-L + i * step);
+          energy += (i === 0 || i === count - 1 ? 0.5 : 1) * value * value * step;
+        }
+        return { slots, populated, E, L, k, delta, phi, sigma, energy, psi, isReference };
+      }
+
+      function setActiveSlot(slot) {
+        if (!slotNames.includes(slot)) return;
+        workbook.activeSlot = slot;
+        byId('quickWorkbookSlot').value = slot;
+        renderSlotCounter();
+        persistWorkbook(false);
+      }
+      function renderSlotCounter() {
+        const study = currentStudy(), slot = workbook.activeSlot;
+        const count = study ? study.tabs[slot].length : 0;
+        byId('activeWorkbookSlot').textContent = `Active Slot: ${slot} (${count}/${targetCount()})`;
+        byId('quickWorkbookSlot').value = slot;
+      }
+      function slotStatus(study, slot) {
+        const count = study.tabs[slot].length, target = targetCount();
+        return count >= target ? 'done' : count ? 'progress' : 'empty';
+      }
+
+      function renderStudyOptions() {
+        const select = byId('waveStudySelect'), baseline = byId('waveBaseline');
+        select.replaceChildren();
+        baseline.replaceChildren(new Option('No baseline selected', ''));
+        workbook.studies.forEach(study => {
+          const label = study.metadata.saddleName || 'Untitled Saddle Study';
+          select.add(new Option(`${label}${study.isBaseline ? ' · Baseline' : ''}`, study.id));
+          baseline.add(new Option(label, study.id));
+        });
+        if (!workbook.studies.some(study => study.id === workbook.activeStudyId)) {
+          workbook.activeStudyId = (workbook.studies[0] && workbook.studies[0].id) || null;
+        }
+        select.value = workbook.activeStudyId;
+        baseline.value = workbook.baselineStudyId || '';
+        const checks = byId('waveStudyChecks');
+        checks.replaceChildren();
+        workbook.studies.forEach((study, index) => {
+          const label = document.createElement('label');
+          const check = document.createElement('input');
+          check.type = 'checkbox';
+          check.checked = workbook.overlays.includes(study.id);
+          check.addEventListener('change', () => {
+            workbook.overlays = check.checked
+              ? [...new Set([...workbook.overlays, study.id])]
+              : workbook.overlays.filter(id => id !== study.id);
+            renderSummary();
+          });
+          label.append(check, document.createTextNode(` ${study.metadata.saddleName || 'Study'} (${index + 1})`));
+          checks.append(label);
+        });
+      }
+
+      function renderTabBar() {
+        const nav = byId('waveTabBar');
+        nav.replaceChildren();
+        for (const name of tabNames) {
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = name;
+          button.setAttribute('aria-selected', String(activeTab === name));
+          button.addEventListener('click', () => showTab(name));
+          nav.append(button);
+        }
+      }
+
+      function renderGuide() {
+        const study = currentStudy(), checklist = byId('waveGuideChecklist');
+        checklist.replaceChildren();
+        for (const slot of slotNames) {
+          const pill = document.createElement('button');
+          pill.type = 'button';
+          pill.textContent = `${slot} · ${study.tabs[slot].length}/${targetCount()}`;
+          pill.dataset.state = slotStatus(study, slot);
+          pill.addEventListener('click', () => { setActiveSlot(slot); showTab(slot); });
+          checklist.append(pill);
+        }
+        const next = slotNames.find(slot => study.tabs[slot].length < targetCount());
+        if (!next) byId('wavePrompt').textContent = 'All 12 slots meet the current replicate target. Review quality, outliers, and saddle comparisons.';
+        else {
+          const [string, fret] = next.split('_');
+          byId('wavePrompt').textContent = `Next up: Pluck ${string} at ${fret === 'Open' ? 'Open' : '12th Fret'} (${study.tabs[next].length}/${targetCount()} logged). Close or minimize this window to record, or click "+ Save Take to Slot" on the main screen.`;
+        }
+      }
+
+      function showTab(name) {
+        activeTab = tabNames.includes(name) ? name : 'Summary_Psi';
+        const summary = activeTab === 'Summary_Psi';
+        byId('waveSummaryPanel').hidden = !summary;
+        byId('waveSlotPanel').hidden = summary;
+        if (summary) {
+          renderSummary();
+        } else {
+          setActiveSlot(activeTab);
+          renderSlotTable();
+        }
+        renderTabBar();
+        renderGuide();
+      }
+
+      function renderStudyMetadata() {
+        const study = currentStudy();
+        if (!study) return;
+        byId('waveSaddleName').value = study.metadata.saddleName;
+        byId('waveGuitar').value = study.metadata.guitarModel;
+        byId('waveStringBrand').value = study.metadata.stringBrand;
+        byId('waveDate').value = study.metadata.date;
+        byId('waveNotes').value = study.metadata.notes;
+        byId('waveIsBaseline').checked = study.isBaseline;
+        byId('waveBaseline').value = workbook.baselineStudyId || '';
+      }
+
+      function metricForTake(take, slot) {
+        const points = take;
+        const t20 = typeof sustainMetrics === 'function' ? sustainMetrics(points) : null;
+        const cents = windowMean(points, 'cents');
+        const metrics = {
+          frequency: windowMean(points, 'frequency'),           cents, octaveError: null,
+          harmonic2: windowMean(points, 'harmonic2'), harmonic3: windowMean(points, 'harmonic3'),
+          rms: windowMean(points, 'rms'), sustain: windowMean(points, 'sustain'), decayRate: t20 && Number.isFinite(t20.rate) ? t20.rate : null,
+          brightness: windowMean(points, 'brightness'), tauE: finite(take.tauE), hRatio: finite(take.hRatio),
+          frequency: windowMean(points, 'frequency')
+        };
+        return metrics;
+      }
+      function appendTake(slot, take, source) {
+        const study = currentStudy();
+        if (!study || !take) return false;
+        study.tabs[slot].push({ id: uid(), include: true, metrics: metricForTake(take, slot), source: source || take.sourceFile || '' });
+        persistWorkbook(true);
+        renderGuide();
+        renderSlotCounter();
+        if (activeTab === slot) renderSlotTable();
+        renderSummary();
+        return true;
+      }
+
+      function historyOptions() {
+        const setup = byId('waveHistorySetup').value;
+        const select = byId('waveHistoryTakes');
+        select.replaceChildren();
+        takes[setup].forEach((take, index) => {
+          select.add(new Option(`Take ${index + 1} · ${Number.isFinite(windowMean(take, 'cents')) ? windowMean(take, 'cents').toFixed(2) + '¢' : 'pitch unavailable'} · ${take.sourceFile || ''}`, String(index)));
+        });
+      }
+
+      function renderSlotTable() {
+        const study = currentStudy(), slot = activeTab;
+        if (!study || !slotNames.includes(slot)) return;
+        byId('waveSlotHeading').textContent = `${slot} · Replicate plucks`;
+        const table = byId('waveReplicateTable');
+        table.replaceChildren();
+        const header = document.createElement('tr');
+        for (const label of ['Replicate', 'Included', 'Edit', ...metricFields.map(field => field[1]), 'Source', 'Delete']) {
+          const th = document.createElement('th'); th.textContent = label; header.append(th);
+        }
+        const thead = document.createElement('thead'); thead.append(header); table.append(thead);
+        const tbody = document.createElement('tbody');
+        const rows = study.tabs[slot];
+        const footer = document.createElement('tr');
+        function updateFooter() {
+          footer.replaceChildren();
+          const label = document.createElement('th'); label.textContent = 'Mean / SD'; footer.append(label);
+          const footerIncluded = document.createElement('td'); footerIncluded.textContent = 'Included'; footer.append(footerIncluded);
+          footer.append(document.createElement('td'));
+          const stats = slotStats(study, slot);
+          for (const [field] of metricFields) {
+            const td = document.createElement('td');
+            td.textContent = `${Number.isFinite(stats.means[field]) ? stats.means[field].toFixed(3) : '—'} / ${Number.isFinite(stats.sd[field]) ? stats.sd[field].toFixed(3) : '—'}`;
+            td.title = 'Mean / sample standard deviation over included replicates';
+            footer.append(td);
+          }
+          footer.append(document.createElement('td'), document.createElement('td'));
+        }
+        rows.forEach((row, index) => {
+          const tr = document.createElement('tr');
+          const rep = document.createElement('td'); rep.textContent = `Rep ${index + 1}`; tr.append(rep);
+          const includeCell = document.createElement('td');
+          const checkbox = document.createElement('input'); checkbox.type = 'checkbox'; checkbox.checked = row.include;
+          checkbox.setAttribute('aria-label', `Include replicate ${index + 1}`);
+          checkbox.addEventListener('change', () => { row.include = checkbox.checked; persistWorkbook(false); renderSlotTable(); renderSummary(); renderGuide(); });
+          includeCell.append(checkbox); tr.append(includeCell);
+          const editCell = document.createElement('td');
+          const edit = document.createElement('input'); edit.type = 'checkbox';
+          edit.setAttribute('aria-label', `Enable editing for replicate ${index + 1}`);
+          editCell.append(edit); tr.append(editCell);
+          const metricCells = [];
+          for (const [field, fieldLabel] of metricFields) {
+            const td = document.createElement('td');
+            metricCells.push({ td, field, fieldLabel }); tr.append(td);
+          }
+          function renderMetricCells() {
+            for (const cell of metricCells) {
+              const { td, field, fieldLabel } = cell;
+              const value = rowMetric(study, slot, index, field);
+              td.replaceChildren();
+              cell.refreshDerived = null;
+              if (!edit.checked) {
+                td.textContent = Number.isFinite(value) ? value.toFixed(field === 'tauE' || field === 'hRatio' || field === 'brightness' ? 5 : 2) : '—';
+                continue;
+              }
+              const input = document.createElement('input');
+              input.type = 'number'; input.step = 'any'; input.className = 'wave-metric-edit';
+              input.setAttribute('aria-label', `${fieldLabel}, replicate ${index + 1}`);
+              input.value = Number.isFinite(value) ? String(value) : '';
+              let initialValue = input.value;
+              if (field === 'octaveError') {
+                cell.refreshDerived = () => {
+                  if (row.metrics.octaveError !== null || input.value !== initialValue || input.validity.badInput) return;
+                  const derived = rowMetric(study, slot, index, field);
+                  input.value = Number.isFinite(derived) ? String(derived) : '';
+                  initialValue = input.value;
+                };
+              }
+              input.addEventListener('change', () => {
+                if (input.validity.badInput || (input.value !== '' && !Number.isFinite(Number(input.value)))) {
+                  alert('Enter a finite number or leave the field blank.');
+                  input.value = initialValue;
+                  return;
+                }
+                if (input.value === initialValue) return;
+                const previous = row.metrics[field];
+                row.metrics[field] = input.value === '' ? null : Number(input.value);
+                if (!persistWorkbook(true)) {
+                  row.metrics[field] = previous;
+                  input.value = initialValue;
+                  return;
+                }
+                initialValue = input.value;
+                if (field === 'frequency') {
+                  const octave = metricCells.find(cell => cell.field === 'octaveError');
+                  if (octave.refreshDerived) octave.refreshDerived();
+                }
+                updateFooter();
+                renderSummary();
+              });
+              td.append(input);
+            }
+          }
+          edit.addEventListener('change', renderMetricCells);
+          renderMetricCells();
+          const source = document.createElement('td'); source.textContent = row.source || 'Session'; tr.append(source);
+          const action = document.createElement('td'), remove = document.createElement('button');
+          remove.type = 'button'; remove.textContent = 'Delete';
+          remove.addEventListener('click', () => {
+            rows.splice(index, 1); persistWorkbook(false); renderSlotTable(); renderGuide(); renderSlotCounter(); renderSummary();
+          });
+          action.append(remove); tr.append(action); tbody.append(tr);
+        });
+        updateFooter();
+        tbody.append(footer); table.append(tbody);
+        byId('waveReplicateSummary').textContent = `${rows.filter(row => row.include).length} included of ${rows.length} logged · target ${targetCount()} · Mean / SD shown in footer.`;
+        historyOptions();
+      }
+
+      function renderSummary() {
+        const study = currentStudy();
+        if (!study) return;
+        renderStudyOptions();
+        renderStudyMetadata();
+        renderTabBar();
+        renderGuide();
+        const analysis = calculateStudy(study);
+        const metricCards = byId('waveMetricCards'); metricCards.replaceChildren();
+        const cards = [
+          ['E_saddle', analysis.E.toFixed(4)], ['L · Transfer Scalar', analysis.L.toFixed(4)],
+          ['Acoustic Energy', analysis.energy.toFixed(5)], ['δ · Bass/Treble', analysis.delta.toFixed(4)],
+          ['φ · Open/12th', analysis.phi.toFixed(4)], ['σ · Uniformity', analysis.sigma.toFixed(4)],
+          ['k · Frequency', analysis.k.toFixed(4)]
+        ];
+        for (const [title, value] of cards) {
+          const card = document.createElement('div'); card.className = 'wave-summary-card';
+          card.append(document.createTextNode(title));
+          const bold = document.createElement('b'); bold.textContent = value; card.append(bold); metricCards.append(card);
+        }
+        const diagnostics = byId('waveDiagnostics'); diagnostics.replaceChildren();
+        slotNames.forEach((slot, index) => {
+          const data = analysis.slots[slot];
+          const button = document.createElement('button'); button.type = 'button'; button.className = 'wave-tile';
+          const q = Number.isFinite(data.Q) ? data.Q : null;
+          button.style.borderColor = q === null ? 'var(--border)' : q >= 0.75 ? 'var(--a)' : q >= 0.45 ? '#e3b341' : 'var(--warn)';
+          const title = document.createElement('strong'); title.textContent = `Q${index + 1} · ${slot}`; button.append(title);
+          const text = document.createElement('span'); text.textContent = `Q ${q === null ? '—' : q.toFixed(3)} · η ${data.eta.toFixed(3)}`; button.append(text);
+          button.addEventListener('click', () => showTab(slot));
+          diagnostics.append(button);
+        });
+        drawWave();
+        renderSlotCounter();
+      }
+
+      function visibleStudies() {
+        return workbook.overlays.map(id => workbook.studies.find(study => study.id === id)).filter(Boolean);
+      }
+      function rosetteParameters(result) {
+        const qValues = result.populated.map(slot => result.slots[slot].Q);
+        return { n: Math.max(3, Math.round(result.k / Math.PI)), m: 0.35 * Math.exp(-1.5 * (sd(qValues) || 0)) };
+      }
+      function equationText(result, coordinates, waveMode, born) {
+        const f = value => value.toFixed(3);
+        const divisor = value => value < 0.001 ? value.toExponential(3) : f(value);
+        const { L, k, delta, phi, sigma, energy } = result;
+        if (coordinates === 'polar') {
+          const { n, m } = rosetteParameters(result);
+          const equation = `r(θ) = ${f(L)} · [1 + ${f(m)} · cos(${n}·θ + (${f(phi)}))], θ ∈ [0, 2π]`;
+          const radial = born ? `r / ${divisor(L)}` : 'r';
+          return `${equation}; plotted radius = ${waveMode === 'energy' ? `(${radial})²` : radial}; horizontal offset = ${f(0.25 * delta)}.`;
+        }
+        const psi = `exp(-(x - (${f(delta)}))² / (2·${f(sigma)}²)) · cos(${f(k)}·x + (${f(phi)}))`;
+        const domain = `x ∈ [−${f(L)}, +${f(L)}]`;
+        if (coordinates === 'superposition') {
+          const count = result.populated.length;
+          const alpha = Number(byId('waveAlpha').value);
+          const coefficient = byId('wavePerturbation').value === 'defect' ? 'cᵢ = max(0, 1 − Qᵢ)' : 'cᵢ = Qᵢ·ηᵢ';
+          const area = superpositionSamples(result).area;
+          const normalization = born ? area > 0 ? `; normalized by √${divisor(area)}` : '; normalization unavailable (zero area)' : '';
+          const combined = count ? `Ψ(x) = Ψ₀(x) + (${f(alpha)} / √${count}) · Σ cᵢ·ψᵢ(x)` : 'Ψ(x) = Ψ₀(x) (no populated slots)';
+          return `Ψ₀(x) = ${psi}; ${combined}, ${domain}; ${coefficient}${normalization}${waveMode === 'energy' ? '; plotted: |Ψ(x)|²' : ''}.`;
+        }
+        const factor = born ? `; N = 1 / √${divisor(Math.max(energy, 1e-12))}` : '';
+        if (coordinates === 'phase') {
+          const transform = waveMode === 'energy' ? '; |Ψ|² mode: plotted orbit = R · orbit, R = √(orbitₓ² + orbitᵧ²)' : '';
+          return `Ψ(x) = ${psi}; Orbit: N · [Ψ(x), dΨ/dx / max(${f(k)}, 0.000001)], ${domain}${born ? factor : '; N = 1'}${transform}.`;
+        }
+        return `Ψ(x) = ${psi}, ${domain}${factor}${waveMode === 'energy' ? '; plotted: |Ψ|²' : ''}.`;
+      }
+      function waveStroke(study) {
+        return study.id === workbook.baselineStudyId || study.isBaseline ? '#9aa4b2' : palette[workbook.studies.indexOf(study) % palette.length];
+      }
+      function superpositionSamples(result) {
+        const modes = result.populated.map(slot => {
+          const index = slotNames.indexOf(slot), data = result.slots[slot];
+          return {
+            frequency: result.k * (1.25 + 0.45 * (Math.floor(index / 2) + 1)),
+            open: index % 2 === 0,
+            coefficient: byId('wavePerturbation').value === 'defect' ? Math.max(0, 1 - data.Q) : data.Q * data.eta
+          };
+        });
+        const factor = modes.length ? Number(byId('waveAlpha').value) / Math.sqrt(modes.length) : 0;
+        const step = 2 * result.L / 1199;
+        const points = [];
+        let area = 0;
+        for (let i = 0; i < 1200; i++) {
+          const x = -result.L + step * i;
+          const env = Math.exp(-((x - result.delta) ** 2) / (2 * result.sigma * result.sigma));
+          const base = env * Math.cos(result.k * x + result.phi);
+          let sum = 0;
+          for (const mode of modes) sum += mode.coefficient * (mode.open ? Math.cos(mode.frequency * x) : Math.sin(mode.frequency * x));
+          const total = base + factor * env * sum;
+          points.push({ x, base, total });
+          area += (i === 0 || i === 1199 ? 0.5 : 1) * total * total * step;
+        }
+        return { points, area };
+      }
+      function drawSuperposition(computed, waveMode, born, cw, ch) {
+        const left = 46, right = cw - 14, top = 14, bottom = ch - 28;
+        const width = right - left, height = bottom - top;
+        if (width <= 0 || height <= 0) return;
+        const maxL = computed.length ? Math.max(...computed.map(item => item.result.L)) : 1;
+        const paths = computed.map(item => {
+          const samples = superpositionSamples(item.result);
+          const normalization = born && samples.area > 0 ? 1 / Math.sqrt(samples.area) : 1;
+          return { ...item, ...samples, normalization };
+        });
+        const ghost = byId('waveGhost').checked ? paths.find(path => path.study.id === currentStudy().id) : null;
+        const value = (sample, path, field) => {
+          const v = sample[field] * path.normalization;
+          return waveMode === 'energy' ? v * v : v;
+        };
+        let maximum = 0;
+        for (const path of paths) {
+          for (const sample of path.points) maximum = Math.max(maximum, Math.abs(value(sample, path, 'total')));
+        }
+        if (ghost) for (const sample of ghost.points) maximum = Math.max(maximum, Math.abs(value(sample, ghost, 'base')));
+        maximum = Math.max(maximum * 1.05, 1e-12);
+        const xFor = x => left + (x + maxL) / (2 * maxL) * width;
+        const yFor = y => waveMode === 'wave'
+          ? top + (maximum - y) / (2 * maximum) * height
+          : bottom - y / maximum * height;
+        ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const y = top + height * i / 4;
+          ctx.strokeStyle = '#28303a'; ctx.beginPath(); ctx.moveTo(left, y + .5); ctx.lineTo(right, y + .5); ctx.stroke();
+          ctx.fillStyle = '#8b949e'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+          ctx.fillText((waveMode === 'wave' ? maximum * (1 - i / 2) : maximum * (1 - i / 4)).toFixed(2), left - 6, y);
+          const x = left + width * i / 4;
+          ctx.strokeStyle = '#28303a'; ctx.beginPath(); ctx.moveTo(x + .5, top); ctx.lineTo(x + .5, bottom); ctx.stroke();
+          ctx.fillStyle = '#8b949e'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          ctx.fillText((-maxL + maxL * i / 2).toFixed(2), x, bottom + 6);
+        }
+        const trace = (path, field) => {
+          ctx.beginPath();
+          path.points.forEach((point, index) => {
+            const x = xFor(point.x), y = yFor(value(point, path, field));
+            if (index) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+          });
+        };
+        if (waveMode === 'energy') {
+          for (const path of paths) {
+            trace(path, 'total');
+            ctx.lineTo(xFor(path.result.L), bottom); ctx.lineTo(xFor(-path.result.L), bottom); ctx.closePath();
+            ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = waveStroke(path.study); ctx.fill(); ctx.restore();
+          }
+        }
+        if (ghost) {
+          trace(ghost, 'base');
+          ctx.save(); ctx.globalAlpha = 0.4; ctx.strokeStyle = waveStroke(ghost.study); ctx.lineWidth = 1;
+          ctx.setLineDash([5, 4]); ctx.stroke(); ctx.restore();
+        }
+        for (const path of paths) {
+          trace(path, 'total');
+          ctx.strokeStyle = waveStroke(path.study); ctx.lineWidth = path.study.id === currentStudy().id ? 2.2 : 1.5;
+          ctx.setLineDash(path.study.id === workbook.baselineStudyId || path.study.isBaseline ? [6, 4] : []);
+          ctx.stroke(); ctx.setLineDash([]);
+        }
+        ctx.fillStyle = '#8b949e'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText(`x ∈ [−${maxL.toFixed(3)}, +${maxL.toFixed(3)}] · ${waveMode === 'wave' ? 'Ψ(x)' : '|Ψ(x)|²'}${born ? ' · normalized' : ''}`, (left + right) / 2, ch - 2);
+      }
+      function drawCoordinatePlot(computed, coordinates, waveMode, born, cw, ch) {
+        const margin = 30;
+        const radiusPixels = Math.min(cw - 2 * margin, ch - 2 * margin) / 2;
+        if (radiusPixels <= 0) return;
+        const cx = cw / 2, cy = ch / 2;
+        const paths = computed.map(({ study, result }) => {
+          const points = [];
+          let start, peak;
+          if (coordinates === 'polar') {
+            const { n, m } = rosetteParameters(result);
+            for (let i = 0; i < 720; i++) {
+              const theta = 2 * Math.PI * i / 719;
+              let r = result.L * (1 + m * Math.cos(n * theta + result.phi));
+              if (born) r /= result.L;
+              if (waveMode === 'energy') r *= r;
+              points.push([0.25 * result.delta + r * Math.cos(theta), r * Math.sin(theta)]);
+            }
+          } else {
+            const normalization = born ? 1 / Math.sqrt(Math.max(result.energy, 1e-12)) : 1;
+            const phasePoint = x => {
+              const offset = x - result.delta;
+              const env = Math.exp(-(offset * offset) / (2 * result.sigma * result.sigma));
+              const angle = result.k * x + result.phi;
+              const psi = env * Math.cos(angle);
+              const derivative = env * (-(offset / (result.sigma * result.sigma)) * Math.cos(angle) - result.k * Math.sin(angle));
+              const xPhase = normalization * psi;
+              const yPhase = normalization * derivative / Math.max(result.k, 1e-6);
+              const radius = waveMode === 'energy' ? Math.hypot(xPhase, yPhase) : 1;
+              return [xPhase * radius, yPhase * radius];
+            };
+            for (let i = 0; i < 600; i++) points.push(phasePoint(-result.L + 2 * result.L * i / 599));
+            start = points[0];
+            peak = phasePoint(result.delta);
+          }
+          return { study, points, start, peak };
+        });
+        let extent = 1e-9;
+        for (const path of paths) {
+          for (const [x, y] of path.points) extent = Math.max(extent, Math.abs(x), Math.abs(y));
+          if (path.peak) extent = Math.max(extent, Math.abs(path.peak[0]), Math.abs(path.peak[1]));
+        }
+        extent *= 1.08;
+        const scale = radiusPixels / extent;
+        ctx.font = '11px system-ui, sans-serif';
+        ctx.lineWidth = 1;
+        ctx.strokeStyle = '#28303a';
+        ctx.fillStyle = '#8b949e';
+        if (coordinates === 'polar') {
+          const ringStep = extent <= 5 ? 0.5 : Math.ceil(extent / 10 * 2) / 2;
+          for (let r = ringStep; r <= extent; r += ringStep) {
+            ctx.beginPath(); ctx.arc(cx, cy, r * scale, 0, 2 * Math.PI); ctx.stroke();
+            ctx.textAlign = 'left'; ctx.textBaseline = 'bottom';
+            ctx.fillText(r.toFixed(1), cx + 3, cy - r * scale);
+          }
+        } else {
+          for (let i = -2; i <= 2; i++) {
+            const pos = i * radiusPixels / 2;
+            ctx.beginPath(); ctx.moveTo(cx + pos, cy - radiusPixels); ctx.lineTo(cx + pos, cy + radiusPixels);
+            ctx.moveTo(cx - radiusPixels, cy + pos); ctx.lineTo(cx + radiusPixels, cy + pos); ctx.stroke();
+            ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+            ctx.fillText((i * extent / 2).toFixed(2), cx + pos, cy + radiusPixels + 3);
+          }
+        }
+        ctx.strokeStyle = '#484f58';
+        ctx.beginPath(); ctx.moveTo(cx - radiusPixels, cy); ctx.lineTo(cx + radiusPixels, cy);
+        ctx.moveTo(cx, cy - radiusPixels); ctx.lineTo(cx, cy + radiusPixels); ctx.stroke();
+        paths.forEach(({ study, points, start, peak }) => {
+          const color = waveStroke(study);
+          ctx.beginPath();
+          points.forEach(([x, y], i) => {
+            if (i) ctx.lineTo(cx + x * scale, cy - y * scale);
+            else ctx.moveTo(cx + x * scale, cy - y * scale);
+          });
+          if (coordinates === 'polar') {
+            ctx.closePath();
+            if (waveMode === 'energy') {
+              ctx.save(); ctx.globalAlpha = 0.12; ctx.fillStyle = color; ctx.fill(); ctx.restore();
+            }
+          }
+          ctx.strokeStyle = color; ctx.lineWidth = study.id === currentStudy().id ? 2.2 : 1.5;
+          ctx.setLineDash(study.id === workbook.baselineStudyId || study.isBaseline ? [6, 4] : []);
+          ctx.stroke(); ctx.setLineDash([]);
+          if (start && peak) {
+            ctx.fillStyle = color;
+            ctx.beginPath(); ctx.arc(cx + start[0] * scale, cy - start[1] * scale, 3, 0, 2 * Math.PI); ctx.fill();
+            const x = cx + peak[0] * scale, y = cy - peak[1] * scale;
+            ctx.beginPath(); ctx.moveTo(x, y - 5); ctx.lineTo(x + 5, y); ctx.lineTo(x, y + 5); ctx.lineTo(x - 5, y); ctx.closePath(); ctx.fill();
+          }
+        });
+        ctx.fillStyle = '#8b949e'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText(coordinates === 'polar' ? 'r(θ) · crosshairs at origin' : waveMode === 'energy'
+          ? 'R·Ψ →   ·   ↑ R·(1/k)·dΨ/dx   ·   ● start   ◆ x = δ'
+          : 'Ψ(x) →   ·   ↑ (1/k)·dΨ/dx   ·   ● start   ◆ x = δ', cx, ch - 2);
+      }
+      function drawWave() {
+        const dpr = window.devicePixelRatio || 1;
+        const width = Math.max(1, Math.round(canvas.clientWidth * dpr)), height = Math.max(1, Math.round(canvas.clientHeight * dpr));
+        if (canvas.width !== width || canvas.height !== height) { canvas.width = width; canvas.height = height; }
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        const cw = canvas.clientWidth, ch = canvas.clientHeight;
+        ctx.clearRect(0, 0, cw, ch);
+        const studies = visibleStudies();
+        const computed = studies.map(study => ({ study, result: calculateStudy(study) }));
+        const maxL = computed.length ? Math.max(1e-6, ...computed.map(item => item.result.L)) : 1;
+        const left = 46, right = cw - 14, top = 14, bottom = ch - 28, graphW = right - left, graphH = bottom - top;
+        const waveMode = byId('waveMode').value;
+        const born = byId('waveBorn').checked;
+        const coordinates = byId('waveCoordinates').value;
+        byId('waveSuperControls').hidden = coordinates !== 'superposition';
+        if (coordinates === 'superposition') {
+          drawSuperposition(computed, waveMode, born, cw, ch);
+        } else if (coordinates !== 'cartesian') {
+          drawCoordinatePlot(computed, coordinates, waveMode, born, cw, ch);
+        } else {
+        let maxDensity = 0.01;
+        let maxWave = 1;
+        if (waveMode === 'energy') {
+          for (const item of computed) {
+            const r = item.result;
+            for (let i = 0; i <= 600; i++) {
+              const x = -maxL + 2 * maxL * i / 600;
+              const raw = r.psi(x);
+              maxDensity = Math.max(maxDensity, raw * raw / (born ? Math.max(r.energy, 1e-12) : 1));
+            }
+          }
+        } else if (born) {
+          for (const item of computed) {
+            for (let i = 0; i <= 600; i++) {
+              const x = -maxL + 2 * maxL * i / 600;
+              maxWave = Math.max(maxWave, Math.abs(item.result.psi(x)) / Math.sqrt(Math.max(item.result.energy, 1e-12)));
+            }
+          }
+        }
+        maxWave *= 1.05;
+        ctx.font = '11px system-ui, sans-serif'; ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const y = top + graphH * i / 4;
+          ctx.strokeStyle = '#28303a'; ctx.beginPath(); ctx.moveTo(left, y + .5); ctx.lineTo(right, y + .5); ctx.stroke();
+          const labelValue = waveMode === 'wave' ? maxWave * (1 - i / 2) : maxDensity * (1 - i / 4);
+          ctx.fillStyle = '#8b949e'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+          ctx.fillText(labelValue.toFixed(2), left - 6, y);
+        }
+        for (let i = 0; i <= 4; i++) {
+          const x = left + graphW * i / 4;
+          ctx.strokeStyle = '#28303a'; ctx.beginPath(); ctx.moveTo(x + .5, top); ctx.lineTo(x + .5, bottom); ctx.stroke();
+          ctx.fillStyle = '#8b949e'; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+          ctx.fillText((-maxL + maxL * i / 2).toFixed(2), x, bottom + 6);
+        }
+        const yFor = value => waveMode === 'wave'
+          ? top + (maxWave - value) / (2 * maxWave) * graphH
+          : bottom - Math.max(0, value) / maxDensity * graphH;
+        computed.forEach(({ study, result }) => {
+          const color = waveStroke(study);
+          ctx.beginPath();
+          for (let i = 0; i <= 600; i++) {
+            const x = -maxL + 2 * maxL * i / 600;
+            const raw = result.psi(x);
+            const yValue = waveMode === 'energy'
+              ? raw * raw / (born ? Math.max(result.energy, 1e-12) : 1)
+              : born ? raw / Math.sqrt(Math.max(result.energy, 1e-12)) : raw;
+            const px = left + i / 600 * graphW, py = yFor(yValue);
+            if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py);
+          }
+          ctx.strokeStyle = color; ctx.lineWidth = study.id === currentStudy().id ? 2.2 : 1.5;
+          ctx.setLineDash(study.id === workbook.baselineStudyId || study.isBaseline ? [6, 4] : []);
+          ctx.stroke(); ctx.setLineDash([]);
+        });
+        ctx.fillStyle = '#8b949e'; ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
+        ctx.fillText(`x ∈ [−${maxL.toFixed(3)}, +${maxL.toFixed(3)}] · ${waveMode === 'wave' ? 'Ψ(x)' : '|Ψ(x)|²'}${born ? ' · normalized' : ''}`, (left + right) / 2, ch - 2);
+        }
+        const cards = byId('waveMetricCards'); cards.replaceChildren();
+        const cardStudies = computed.some(item => item.study.id === currentStudy().id)
+          ? computed : [{ study: currentStudy(), result: calculateStudy(currentStudy()) }, ...computed];
+        for (const { study, result } of cardStudies) {
+          const card = document.createElement('div'); card.className = 'wave-summary-card';
+          card.style.borderColor = study.id === workbook.baselineStudyId || study.isBaseline ? '#9aa4b2' : palette[workbook.studies.indexOf(study) % palette.length];
+          const name = study.metadata.saddleName || 'Untitled Saddle Study';
+          card.innerHTML = `<b>${esc(name)}</b><span>E_saddle ${result.E.toFixed(3)} · L ${result.L.toFixed(3)}</span><br><span>Energy ${result.energy.toFixed(4)} · δ ${result.delta.toFixed(3)}</span><br><span>φ ${result.phi.toFixed(3)} · σ ${result.sigma.toFixed(3)}</span>`;
+          if (coordinates === 'superposition' && born && superpositionSamples(result).area <= 0) {
+            const warning = document.createElement('span');
+            warning.className = 'wave-equation error';
+            warning.textContent = 'Cannot normalize: superposition has zero area.';
+            card.append(warning);
+          }
+          if (study.id === currentStudy().id) {
+            const equation = document.createElement('span');
+            equation.className = 'wave-equation';
+            equation.textContent = equationText(result, coordinates, waveMode, born);
+            card.append(equation);
+          }
+          cards.append(card);
+        }
+      }
+
+      function render() {
+        renderStudyOptions();
+        renderStudyMetadata();
+        renderTabBar();
+        renderGuide();
+        if (activeTab === 'Summary_Psi') renderSummary(); else renderSlotTable();
+        renderSlotCounter();
+      }
+
+      function updateStudyMetadata(field, value) {
+        const study = currentStudy(); if (!study) return;
+        study.metadata[field] = value;
+        if (field === 'saddleName') {
+          const label = study.metadata.saddleName || 'Untitled Saddle Study';
+          const option = Array.from(byId('waveStudySelect').options).find(item => item.value === study.id);
+          const baselineOption = Array.from(byId('waveBaseline').options).find(item => item.value === study.id);
+          if (option) option.textContent = `${label}${study.isBaseline ? ' · Baseline' : ''}`;
+          if (baselineOption) baselineOption.textContent = label;
+        }
+        persistWorkbook(false);
+      }
+
+      function newStudy() {
+        const study = freshStudy(`Saddle Study ${workbook.studies.length + 1}`);
+        workbook.studies.push(study);
+        workbook.activeStudyId = study.id;
+        workbook.overlays.push(study.id);
+        activeTab = 'Summary_Psi';
+        render(); persistWorkbook(true);
+      }
+      function duplicateStudy() {
+        const source = currentStudy(); if (!source) return;
+        const copy = JSON.parse(JSON.stringify(source));
+        copy.id = uid(); copy.createdAt = new Date().toISOString();
+        copy.metadata.saddleName = `${source.metadata.saddleName || 'Saddle Study'} Copy`;
+        for (const slot of slotNames) copy.tabs[slot].forEach(row => { row.id = uid(); });
+        copy.isBaseline = false;
+        workbook.studies.push(copy); workbook.activeStudyId = copy.id; workbook.overlays.push(copy.id);
+        activeTab = 'Summary_Psi'; render(); persistWorkbook(true);
+      }
+      function deleteStudy() {
+        const study = currentStudy(); if (!study) return;
+        if (workbook.studies.length < 2) { alert('Keep at least one saddle study in the workbook.'); return; }
+        if (!confirm(`Delete "${study.metadata.saddleName || 'Untitled Saddle Study'}" and all its replicate rows?`)) return;
+        workbook.studies = workbook.studies.filter(item => item.id !== study.id);
+        workbook.overlays = workbook.overlays.filter(id => id !== study.id);
+        if (workbook.baselineStudyId === study.id) workbook.baselineStudyId = null;
+        workbook.activeStudyId = workbook.studies[0].id;
+        activeTab = 'Summary_Psi'; render(); persistWorkbook(true);
+      }
+
+      function sheetRowsForStudy(study, slot) {
+        const rows = study.tabs[slot];
+        const helperStart = metricFields.length + 4;
+        const header = ['Replicate', 'Included', ...metricFields.map(pair => pair[1]), 'Source', ...metricFields.map(() => '')];
+        const records = rows.map((row, index) => [`Rep ${index + 1}`, row.include ? 1 : 0,
+          ...metricFields.map(([field]) => rowMetric(study, slot, index, field)), row.source || 'Session',
+          ...metricFields.map((_, metricIndex) => ({ formula: `=IF(R${index + 2}C2=1,R${index + 2}C${metricIndex + 3},"")` }))]);
+        const meanRow = rows.length + 2, sdRow = rows.length + 3;
+        const summaryFormula = (col, deviation) => {
+          if (!rows.length) return { formula: '=0' };
+          const range = `R2C${col}:R${rows.length + 1}C${col}`;
+          const formula = deviation
+            ? `=IF(COUNT(${range})<2,0,STDEV(${range}))`
+            : `=IF(COUNT(${range})=0,0,AVERAGE(${range}))`;
+          return { formula };
+        };
+        const means = ['Mean', '', ...metricFields.map((_, index) => summaryFormula(helperStart + index, false)), '', ...metricFields.map(() => '')];
+        const deviations = ['SD', '', ...metricFields.map((_, index) => summaryFormula(helperStart + index, true)), '', ...metricFields.map(() => '')];
+        const hiddenColumns = metricFields.map((_, index) => `<Column ss:Index="${helperStart + index}" ss:Hidden="1"/>`).join('');
+        return { header, records, meanRow, sdRow, means, deviations, hiddenColumns };
+      }
+      function xmlCell(value, formula) {
+        if (formula) return `<Cell ss:Formula="${esc(formula)}"><Data ss:Type="Number">0</Data></Cell>`;
+        if (typeof value === 'number' && Number.isFinite(value)) return `<Cell><Data ss:Type="Number">${value}</Data></Cell>`;
+        return `<Cell><Data ss:Type="String">${esc(value == null ? '' : value)}</Data></Cell>`;
+      }
+      function exportExcel() {
+        const study = currentStudy();
+        const xmlRows = [];
+        const summary = [
+          ['Saddle Metadata', 'Value'],
+          ['Saddle Name', study.metadata.saddleName], ['Guitar Model', study.metadata.guitarModel],
+          ['String Brand / Tension', study.metadata.stringBrand], ['Date', study.metadata.date],
+          ['Baseline Saddle', (workbook.studies.find(item => item.id === workbook.baselineStudyId) || {}).metadata?.saddleName || ''],
+          ['Notes', study.metadata.notes], ['E_saddle', calculateStudy(study).E], ['L', calculateStudy(study).L],
+          ['k', calculateStudy(study).k], ['delta', calculateStudy(study).delta],
+          ['phi', calculateStudy(study).phi], ['sigma', calculateStudy(study).sigma],
+          ['AcousticEnergy', calculateStudy(study).energy], [],
+          ['Slot', 'Replicates', 'Mean cents', 'Mean octave error', 'Mean harmonic2', 'Mean harmonic3', 'Mean sustain', 'Mean decay rate', 'Mean brightness', 'Mean tauE', 'Mean hRatio', 'Q', 'eta_rel']
+        ];
+        slotNames.forEach((slot, index) => {
+          const data = calculateStudy(study).slots[slot];
+          const stats = slotStats(study, slot);
+          const row = Array(13).fill('');
+          row[0] = slot; row[1] = stats.n;
+          const tab = sheetRowsForStudy(study, slot);
+          const referenceRow = tab.meanRow;
+          ['cents', 'octaveError', 'harmonic2', 'harmonic3', 'sustain', 'decayRate', 'brightness', 'tauE', 'hRatio'].forEach((field, metricIndex) => {
+            const column = metricFields.findIndex(pair => pair[0] === field) + 3;
+            row[metricIndex + 2] = { formula: `='${slot}'!R${referenceRow}C${column}` };
+          });
+          row[11] = data.Q;
+          row[12] = data.eta;
+          summary.push(row);
+        });
+        const summaryWorksheet = `<Worksheet ss:Name="Summary_Psi"><Table>${summary.map(row =>
+          `<Row>${row.map(cell => cell && cell.formula ? xmlCell(null, cell.formula) : xmlCell(cell)).join('')}</Row>`).join('')}</Table></Worksheet>`;
+        xmlRows.push(summaryWorksheet);
+        for (const slot of slotNames) {
+          const sheet = sheetRowsForStudy(study, slot);
+          const rows = [sheet.header, ...sheet.records, sheet.means, sheet.deviations];
+          const body = rows.map(row => {
+            return `<Row>${row.map(cell => cell && cell.formula ? xmlCell(null, cell.formula) : xmlCell(cell)).join('')}</Row>`;
+          }).join('');
+          xmlRows.push(`<Worksheet ss:Name="${slot}"><Table>${sheet.hiddenColumns}${body}</Table></Worksheet>`);
+        }
+        const xml = `<?xml version="1.0"?><Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet" xmlns:html="http://www.w3.org/TR/REC-html40">${xmlRows.join('')}</Workbook>`;
+        const blob = new Blob([xml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        const url = URL.createObjectURL(blob), link = document.createElement('a');
+        link.href = url; link.download = `${(study.metadata.saddleName || 'Saddle_Study').replace(/[^\w-]+/g, '_')}_Wavefunction_Workbook.xls`;
+        link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+
+      function saveJsonExport() {
+        const blob = new Blob([JSON.stringify({ version: 1, workbook }, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob), link = document.createElement('a');
+        link.href = url; link.download = 'guitar-wavefunction-workbook.json'; link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      }
+      async function importJson(event) {
+        const file = event.target.files && event.target.files[0]; event.target.value = '';
+        if (!file) return;
+        try {
+          const raw = JSON.parse(await file.text());
+          const imported = normalizeWorkbook(raw.workbook || raw);
+          Object.assign(workbook, imported);
+          activeTab = 'Summary_Psi'; render(); persistWorkbook(true);
+        } catch (error) {
+          alert(`Could not import workbook JSON: ${error.message}`);
+        }
+      }
+
+      function nextUnfinished() {
+        const study = currentStudy();
+        const slot = slotNames.find(name => study.tabs[name].length < targetCount());
+        if (!slot) { byId('wavePrompt').textContent = 'All slots meet the current target.'; return; }
+        setActiveSlot(slot); showTab(slot);
+      }
+
+      for (const slot of slotNames) {
+        byId('quickWorkbookSlot').add(new Option(slot, slot));
+      }
+      byId('quickWorkbookSlot').addEventListener('change', event => setActiveSlot(event.target.value));
+      byId('saveTakeToSlot').addEventListener('click', () => {
+        if (!latestAnalyzedTake) { setStatus('Analyze or record a take before saving it to a workbook slot.', true); return; }
+        const take = takes[latestAnalyzedTake.slot][latestAnalyzedTake.index];
+        if (!appendTake(workbook.activeSlot, take, `Setup ${latestAnalyzedTake.slot} · ${take.sourceFile || 'take'}`)) return;
+        setStatus(`Saved latest Setup ${latestAnalyzedTake.slot} take to ${workbook.activeSlot}.`);
+      });
+      byId('openWaveWorkbook').addEventListener('click', () => { dialog.showModal(); render(); });
+      byId('closeWaveWorkbook').addEventListener('click', () => dialog.close());
+      byId('saveWaveWorkbook').addEventListener('click', () => {
+        renderStudyMetadata();
+        if (persistWorkbook(true)) alert('Workbook saved in this browser.');
+      });
+      byId('newWaveStudy').addEventListener('click', newStudy);
+      byId('duplicateWaveStudy').addEventListener('click', duplicateStudy);
+      byId('deleteWaveStudy').addEventListener('click', deleteStudy);
+      byId('waveStudySelect').addEventListener('change', event => {
+        workbook.activeStudyId = event.target.value;
+        if (!workbook.overlays.includes(event.target.value)) workbook.overlays.push(event.target.value);
+        activeTab = 'Summary_Psi'; render(); persistWorkbook(false);
+      });
+      byId('waveBaseline').addEventListener('change', event => {
+        workbook.baselineStudyId = event.target.value || null;
+        workbook.studies.forEach(study => { study.isBaseline = study.id === workbook.baselineStudyId; });
+        renderSummary(); persistWorkbook(false);
+      });
+      byId('waveIsBaseline').addEventListener('change', event => {
+        const study = currentStudy(); if (!study) return;
+        study.isBaseline = event.target.checked;
+        workbook.baselineStudyId = event.target.checked ? study.id : null;
+        workbook.studies.forEach(item => { if (item.id !== study.id) item.isBaseline = false; });
+        renderSummary(); persistWorkbook(false);
+      });
+      for (const [element, field] of [['waveSaddleName', 'saddleName'], ['waveGuitar', 'guitarModel'],
+        ['waveStringBrand', 'stringBrand'], ['waveDate', 'date'], ['waveNotes', 'notes']]) {
+        byId(element).addEventListener('input', event => updateStudyMetadata(field, event.target.value));
+        byId(element).addEventListener('change', () => renderSummary());
+      }
+      byId('waveTargetReplicates').addEventListener('input', () => {
+        byId('waveTargetReplicates').value = String(targetCount());
+        workbook.targetReplicates = targetCount();
+        renderGuide(); renderSlotCounter(); persistWorkbook(false);
+      });
+      dialog.querySelectorAll('[data-replicate-preset]').forEach(button => button.addEventListener('click', () => {
+        byId('waveTargetReplicates').value = button.dataset.replicatePreset;
+        workbook.targetReplicates = targetCount();
+        renderGuide(); renderSlotCounter(); persistWorkbook(false);
+      }));
+      dialog.querySelectorAll('[data-weight]').forEach(input => input.addEventListener('input', () => {
+        workbook.weights[input.dataset.weight] = Number(input.value);
+        persistWorkbook(false);
+        renderSummary();
+      }));
+      byId('waveMode').addEventListener('change', drawWave);
+      byId('waveBorn').addEventListener('change', drawWave);
+      byId('waveCoordinates').addEventListener('change', drawWave);
+      byId('wavePerturbation').addEventListener('change', drawWave);
+      byId('waveAlpha').addEventListener('input', event => {
+        byId('waveAlphaValue').value = Number(event.target.value).toFixed(2);
+        drawWave();
+      });
+      byId('waveGhost').addEventListener('change', drawWave);
+      byId('waveNextSlot').addEventListener('click', nextUnfinished);
+      byId('waveNextFromTab').addEventListener('click', nextUnfinished);
+      dialog.querySelectorAll('[data-guide-step]').forEach(button => button.addEventListener('click', () => {
+        const step = button.dataset.guideStep;
+        if (step === '1') byId('waveSaddleName').focus();
+        else if (step === '2') nextUnfinished();
+        else if (step === '3') showTab('Summary_Psi');
+        else if (step === '4') exportExcel();
+      }));
+      byId('waveHistorySetup').addEventListener('change', historyOptions);
+      byId('waveImportTakes').addEventListener('click', () => {
+        if (!slotNames.includes(activeTab)) { alert('Select a string/fret tab before assigning take history.'); return; }
+        const setup = byId('waveHistorySetup').value;
+        const indices = Array.from(byId('waveHistoryTakes').selectedOptions).map(option => Number(option.value));
+        if (!indices.length) { alert(`Select one or more analyzed takes from Setup ${setup}.`); return; }
+        const study = currentStudy();
+        for (const index of indices) {
+          const take = takes[setup][index];
+          if (take) study.tabs[activeTab].push({ id: uid(), include: true, metrics: metricForTake(take, activeTab), source: `Setup ${setup} · ${take.sourceFile || `Take ${index + 1}`}` });
+        }
+        persistWorkbook(true); renderSlotTable(); renderGuide(); renderSlotCounter(); renderSummary();
+      });
+      byId('exportWaveXls').addEventListener('click', exportExcel);
+      byId('exportWaveJson').addEventListener('click', saveJsonExport);
+      byId('importWaveJson').addEventListener('change', importJson);
+      window.addEventListener('resize', () => { if (dialog.open && activeTab === 'Summary_Psi') drawWave(); });
+      window.addEventListener('storage', event => {
+        if (event.key === workbookStorageKey && event.newValue) {
+          try { Object.assign(workbook, normalizeWorkbook(JSON.parse(event.newValue))); render(); }
+          catch (error) { console.error('Workbook storage update was invalid:', error); }
+        }
+      });
+
+      loadWorkbook();
+      render();
+      renderTabBar();
+      renderStudyMetadata();
+      renderSummary();
+      setActiveSlot(workbook.activeSlot);
+    })();
+  </script>
+</body>
+</html>
